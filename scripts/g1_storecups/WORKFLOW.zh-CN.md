@@ -46,7 +46,7 @@ uv run python -m scripts.g1_storecups.workflow --config configs/experiments/g1_s
 | 微调 | [train.py](train.py) 从基础权重训练 PaliGemma 与动作专家的 LoRA 参数，使用训练集归一化统计 | `run-<步数>/checkpoints/<步数>/` 包含权重和推理用归一化统计，`run.json` 记录实际 GPU 数 |
 | 离线测试 | [evaluate.py](evaluate.py) 的 `evaluate` 读取最终 checkpoint 和留出的实拍示范 | `heldout/step-<步数>.json` 包含手臂 MAE（弧度）、夹爪 MAE（数据原单位）、flow loss、逐示范指标和评估协议 |
 | 闭环测试 | [策略服务](../../examples/g1_storecups_arena/serve.py) 加载同一 checkpoint，[仿真入口](../../examples/g1_storecups_arena/evaluate.py) 用实时观测请求动作 | `bench/step-<步数>/results.json` 记录策略模式、逐回合种子、起始布局、步数和成功标记 |
-| 报告 | [workflow_report.py](workflow_report.py) 核对离线权重路径、验证帧数和闭环回合 | `REPORT.md` 汇总动作误差、成功回合数与成功率，链接本次配置、训练记录和两份原始评估结果 |
+| 报告 | [workflow_report.py](workflow_report.py) 核对离线权重路径、验证帧数和闭环回合 | `REPORT.md` 与回放共用闭环汇总表和逐场景表，另列训练信息、留出集 flow loss 及动作 MAE，并嵌入从 `run-<步数>/steps.jsonl` 的 `step` 与 `loss` 绘制的训练曲线 |
 
 默认 StoreCups 划分包含 925 条训练示范（549,124 帧）和 100 条验证示范（60,267 帧）。每条观测含左头相机、左右腕相机的 RGB（各缩放补边至 224×224）、任务指令和 16 维实测关节状态。策略输出未来 50 帧的 16 维绝对目标，按左臂 7、左夹爪 1、右臂 7、右夹爪 1 排列。原视频按时间戳读取，准备目录和数据源应保持相对位置。
 

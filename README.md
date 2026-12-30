@@ -33,7 +33,7 @@ hf download --help
 uv run --frozen python -m scripts.g1_storecups.workflow --config configs/experiments/g1_storecups_pi05.yaml
 ```
 
-命令按完整示范划分训练集和验证集，训练后用最终权重完成离线验证和闭环评测。默认报告在 `outputs/g1_storecups-workflow/<运行编号>/REPORT.md`，最终权重在同一运行目录的 `run-10000/checkpoints/10000/`。默认每 500 步保存一次，并保留最新 checkpoint。若要自行生成两份可对比的权重，可分别用两个训练配置运行，例如将 `training.total_steps` 分别设为 300 和 10000，再使用各自运行目录下的最终权重。
+命令按完整示范划分训练集和验证集，训练后用最终权重完成离线验证和闭环评测。微调报告内嵌逐步训练 loss 曲线，链接原始日志，并列出留出集的 flow loss、手臂和夹爪 MAE。默认报告在 `outputs/g1_storecups-workflow/<运行编号>/REPORT.md`，最终权重在同一运行目录的 `run-10000/checkpoints/10000/`。默认每 500 步保存一次，并保留最新 checkpoint。若要自行生成两份可对比的权重，可分别用两个训练配置运行，例如将 `training.total_steps` 分别设为 300 和 10000，再使用各自运行目录下的最终权重。
 
 ## 用两份已有 checkpoint 做闭环对比
 
@@ -53,4 +53,4 @@ checkpoints:
 uv run --frozen python -m scripts.g1_storecups.replay --config configs/experiments/g1_storecups_replay.yaml
 ```
 
-第一项是基线。默认每份权重运行 20 个配对回合，使用相同初始布局和种子 42–61，每回合最多 60 秒。可在 `bench` 中调整回合数、种子和时限。终端会打印报告路径，默认是 `outputs/g1_storecups-replay/<运行编号>/REPORT.md`，包含两者的成功率、成功率差及逐回合结果。[中文操作手册](scripts/g1_storecups/WORKFLOW.zh-CN.md) · [开发与单元测试](CONTRIBUTING.md)
+第一项是基线。默认每份权重运行 20 个配对回合，使用相同初始布局和种子 42–61，每回合最多 60 秒。可在 `bench` 中调整回合数、种子和时限。终端会打印报告路径，默认是 `outputs/g1_storecups-replay/<运行编号>/REPORT.md`，闭环汇总表和逐场景表与微调报告相同。双权重对比还会给出成功率差（百分点）及各模型独自成功的场景数。[中文操作手册](scripts/g1_storecups/WORKFLOW.zh-CN.md) · [开发与单元测试](CONTRIBUTING.md)

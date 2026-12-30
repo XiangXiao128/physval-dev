@@ -1,16 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 """Validate final checkpoint identity, offline coverage and policy outcomes before publishing scores."""
 
-import importlib.util
 import json
+import re
 from pathlib import Path
 
 import pytest
 
-_MODULE = Path(__file__).resolve().parents[2] / "scripts/g1_storecups/workflow_report.py"
-_SPEC = importlib.util.spec_from_file_location("g1_workflow_report", _MODULE)
-report = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(report)
+from scripts.g1_storecups import workflow_report as report
+from scripts.g1_storecups.replay_report import write_replay_report
 
 
 @pytest.fixture
@@ -32,11 +30,14 @@ def experiment(tmp_path: Path) -> tuple[dict, Path]:
     (tmp_path / "config.yaml").touch()
     (tmp_path / "run-4").mkdir()
     (tmp_path / "run-4/run.json").write_text(json.dumps({"gpu_count": 3}))
+    (tmp_path / "run-4/steps.jsonl").write_text(
+        "".join(json.dumps({"step": i, "loss": 1 / i}) + "\n" for i in range(1, 5))
+    )
     offline = {
         "checkpoint": str(tmp_path / "run-4/checkpoints/4"),
         "episodes": [{"frames": 5}, {"frames": 20}],
         "protocol": {"target_frames": 25},
-        "frame_weighted": {"arm_mae_rad": 0.1, "gripper_mae_units": 0.2},
+        "frame_weighted": {"flow_loss": 0.0312, "arm_mae_rad": 0.1, "gripper_mae_units": 0.2},
     }
     (tmp_path / "heldout").mkdir()
     (tmp_path / "heldout/step-4.json").write_text(json.dumps(offline))
@@ -66,7 +67,38 @@ def test_reports_final_checkpoint_on_all_training_devices(experiment: tuple[dict
         "data/demo",
     ):
         assert fragment in contents
+    assert "0.0312" in contents
+    assert "(run-4/steps.jsonl)" in contents
+    (image,) = re.findall(r"!\[[^\]]*\]\(([^)]+)\)", contents)
+    assert (root / image).stat().st_size > 0
     assert "comparison.json" not in contents
+
+
+def test_shared_closed_loop_tables(experiment: tuple[dict, Path]) -> None:
+    config, root = experiment
+    workflow_md = report.write_report(config, root).read_text()
+    source = root / "bench/step-4/results.json"
+    target = root / "bench/checkpoint-1/results.json"
+    target.parent.mkdir()
+    target.write_bytes(source.read_bytes())
+    config["checkpoints"] = [{"name": "step-4", "path": str(root / "run-4/checkpoints/4")}]
+    replay_md = write_replay_report(config, root).read_text()
+
+    def table_lines(markdown: str) -> list[str]:
+        return [line for line in markdown.splitlines() if line.startswith("|")]
+
+    replay_tables = table_lines(replay_md.replace("bench/checkpoint-1", "bench/step-4"))
+    assert table_lines(workflow_md)[: len(replay_tables)] == replay_tables
+    assert "| 11 | 成功（30 步） |" in workflow_md
+    assert "![" not in replay_md
+
+
+def test_historical_report_without_training_log(experiment: tuple[dict, Path]) -> None:
+    config, root = experiment
+    (root / "run-4/steps.jsonl").unlink()
+    contents = report.write_report(config, root).read_text()
+    assert "steps.jsonl" in contents and "50.0%" in contents
+    assert "![" not in contents
 
 
 @pytest.mark.parametrize("defect", ["mode", "seed", "layout", "count", "success", "steps", "bad_rate", "early_failure"])
