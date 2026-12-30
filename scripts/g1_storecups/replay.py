@@ -1,18 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 """Evaluate one or two existing StoreCups checkpoints on the same closed-loop simulation protocol."""
 
-import argparse
-import os
 from pathlib import Path
 import subprocess
 from typing import Any
 
-import yaml
-
 from examples.g1_storecups_arena.serve import inference_checkpoint
 
 from .replay_report import write_replay_report
-from .workflow import BENCH_SCHEMA, ROOT, TEXT, create_run, ensure_robot, fields, load_bench_yaml
+from .workflow import BENCH_SCHEMA, ROOT, TEXT, create_run, ensure_robot, fields, load_bench_yaml, run_config_cli
 from .workflow_bench import run_bench
 from .workflow_train import openpi_runtime
 
@@ -56,16 +52,7 @@ def execute(config: dict) -> Path:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG, help="Replay YAML; paths use the repo root")
-    args = parser.parse_args()
-    path = args.config.resolve()
-    os.chdir(ROOT)
-    try:
-        report = execute(load_config(path))
-    except (RuntimeError, ValueError, OSError, subprocess.CalledProcessError, yaml.YAMLError) as exc:
-        parser.exit(1, f"Replay failed: {exc}\n")
-    print(f"Evaluation report: {report}", flush=True)
+    run_config_cli("Replay", __doc__, DEFAULT_CONFIG, load_config, execute)
 
 
 if __name__ == "__main__":

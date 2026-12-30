@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """Build one StoreCups PhysX environment after launching the Arena 0.4 simulation app."""
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import closing, contextmanager
 from copy import deepcopy
 from pathlib import Path
+from tempfile import TemporaryDirectory
+import traceback
 from typing import Any
 
 import numpy as np
@@ -97,6 +100,25 @@ def _finish_scene(
     if not terminate_on_success:
         cfg.terminations.success = None
     return cfg
+
+
+@contextmanager
+def arena_environment(robot: Path, seed: int, device: str, seconds: float, **scene: Any) -> Iterator[Any]:
+    """Own the Kit session, generated assets and environment for one simulator invocation."""
+    from isaaclab.app import AppLauncher
+
+    launcher = AppLauncher(headless=True, enable_cameras=True, device=device)
+    try:
+        with TemporaryDirectory(prefix="storecups-") as generated:
+            with closing(build_env(robot, Path(generated), seed, device, seconds, **scene)) as env:
+                yield env
+    except BaseException:
+        # Kit may exit during close; emit the original error and preserve the failure status.
+        traceback.print_exc()
+        launcher.app.close(exit_code=1)
+        raise
+    else:
+        launcher.app.close()
 
 
 def build_env(

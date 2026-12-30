@@ -15,28 +15,45 @@ JOINTS = tuple(
     for side in ("left", "right")
     for name in [*(f"{side}_{axis}_joint" for axis in ARM), *(f"{side}_hand_Joint{i}_1" for i in (1, 2))]
 )
-START = np.array(
-    [
-        -0.7653,
-        0.7724,
-        0.1039,
-        0.2032,
-        -0.3239,
-        0.2692,
-        -0.9770,
-        4.4853,
-        -0.6818,
-        -0.4808,
-        0.0835,
-        0.1285,
-        0.1203,
-        0.5543,
-        0.6132,
-        1.2856,
-    ],
-    dtype=np.float32,
+# Measured episode-0 reset in policy coordinates and BODY_START order.
+START_STATE = (
+    -0.7652886509895325,
+    0.7723953127861023,
+    0.10389124602079391,
+    0.20319253206253052,
+    -0.32393360137939453,
+    0.2692256271839142,
+    -0.9770259261131287,
+    4.485321521759033,
+    -0.6818305253982544,
+    -0.4807591736316681,
+    0.08347012847661972,
+    0.1285068541765213,
+    0.1203455924987793,
+    0.5542704463005066,
+    0.6132327914237976,
+    1.2855526208877563,
 )
-# Episode 0 measured lower body, held at reset throughout each fixed-base rollout.
+START_LOWER = (
+    -0.43567609786987305,
+    -0.012774650938808918,
+    -0.13520458340644836,
+    0.6451156139373779,
+    -0.19843974709510803,
+    -0.03123295307159424,
+    -0.4681692123413086,
+    -0.04111068323254585,
+    0.0007633380591869354,
+    0.5929262042045593,
+    -0.10361363738775253,
+    0.005562756210565567,
+    0.028511345386505127,
+    -0.0013146578567102551,
+    0.1342664211988449,
+)
+
+# Historical two-cup diagnostics used joint targets rounded to four decimals.
+START = np.round(START_STATE, decimals=4).astype(np.float32)
 BODY_START = dict(
     zip(
         [
@@ -45,23 +62,7 @@ BODY_START = dict(
             for axis in ("hip_pitch", "hip_roll", "hip_yaw", "knee", "ankle_pitch", "ankle_roll")
         ]
         + ["waist_yaw_joint", "waist_roll_joint", "waist_pitch_joint"],
-        [
-            -0.4357,
-            -0.0128,
-            -0.1352,
-            0.6451,
-            -0.1984,
-            -0.0312,
-            -0.4682,
-            -0.0411,
-            0.0008,
-            0.5929,
-            -0.1036,
-            0.0056,
-            0.0285,
-            -0.0013,
-            0.1343,
-        ],
+        (round(value, 4) for value in START_LOWER),
         strict=True,
     )
 )

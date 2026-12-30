@@ -5,13 +5,11 @@ import argparse
 from collections.abc import Callable
 import json
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from typing import Any
-import traceback
 
 import numpy as np
 
-from .environment import reset_and_refresh
+from .environment import arena_environment, reset_and_refresh
 from .episode0 import layouts, profile
 from .fetch_robot import ROBOT
 from .task import CAMERAS, JOINTS, PROMPT, to_policy, to_robot
@@ -26,19 +24,40 @@ def camera_rgb(
     return rgb if rgb_transform is None else rgb_transform(name, rgb)
 
 
-def observation(env: Any, ids: list[int], rgb_transform: Callable[[str, np.ndarray], np.ndarray] | None = None) -> dict:
+def camera_images(scene: Any, rgb_transform: Callable[[str, np.ndarray], np.ndarray] | None) -> dict[str, np.ndarray]:
+    return {name: camera_rgb(scene, name, rgb_transform) for name in CAMERAS}
+
+
+def observation(
+    env: Any,
+    ids: list[int],
+    rgb_transform: Callable[[str, np.ndarray], np.ndarray] | None = None,
+    *,
+    rgb_images: dict[str, np.ndarray] | None = None,
+) -> dict:
     from PIL import Image
 
-    scene = env.unwrapped.scene
+    if rgb_images is None:
+        rgb_images = camera_images(env.unwrapped.scene, rgb_transform)
     images = {}
-    for name in CAMERAS:
-        rgb = camera_rgb(scene, name, rgb_transform)
+    for name, rgb in rgb_images.items():
         image = Image.fromarray(rgb).resize((224, 168), Image.Resampling.BILINEAR)
         padded = Image.new("RGB", (224, 224))
         padded.paste(image, (0, 28))
         images[name] = np.asarray(padded)
-    q = scene["robot"].data.joint_pos.torch[0, ids].cpu().numpy()
+    q = env.unwrapped.scene["robot"].data.joint_pos.torch[0, ids].cpu().numpy()
     return {"state": to_policy(q), "image": images, "prompt": PROMPT}
+
+
+def save_frame(path: Path, images: dict[str, np.ndarray]) -> None:
+    from PIL import Image
+
+    head, left, right = (Image.fromarray(images[name]) for name in CAMERAS)
+    panel = Image.new("RGB", (640, 720))
+    panel.paste(head, (0, 0))
+    for x, wrist in ((0, left), (320, right)):
+        panel.paste(wrist.resize((320, 240), Image.Resampling.BILINEAR), (x, 480))
+    panel.save(path, quality=93, subsampling=0)
 
 
 def load_plan(path: Path | None, seed: int | None, episodes: int | None) -> dict:
@@ -75,6 +94,11 @@ def rollout(args: argparse.Namespace, env: Any, plan: dict) -> None:
         from openpi_client.websocket_client_policy import WebsocketClientPolicy
 
         policy = WebsocketClientPolicy(host=args.host, port=args.port)
+    frames = args.output / "frames" if getattr(args, "record_frames", False) else None
+    if frames is not None:
+        if len(plan["episodes"]) != 1:
+            raise ValueError("--record-frames requires one episode")
+        frames.mkdir()
     results = []
     start = np.asarray(profile.START_STATE, dtype=np.float32)
     for episode in plan["episodes"]:
@@ -84,14 +108,18 @@ def rollout(args: argparse.Namespace, env: Any, plan: dict) -> None:
         steps = 0
         done = False
         while not done:
-            obs = observation(env, ids, rgb_transform=profile.transform_rgb)
+            rgb = camera_images(env.unwrapped.scene, profile.transform_rgb)
+            obs = observation(env, ids, rgb_images=rgb)
             if steps == 0:
-                for name, rgb in obs["image"].items():
-                    Image.fromarray(rgb).save(args.output / f"seed-{seed}-{name}.png")
+                for name, image in obs["image"].items():
+                    Image.fromarray(image).save(args.output / f"seed-{seed}-{name}.png")
             actions = start[None, :] if args.smoke else np.asarray(policy.infer(obs)["actions"])
             if actions.ndim != 2 or actions.shape[1] != 16 or not len(actions) or not np.isfinite(actions).all():
                 raise ValueError(f"Expected a finite [horizon, 16] action chunk, got {actions.shape}")
-            for action in actions[: args.replan]:
+            for offset, action in enumerate(actions[: args.replan]):
+                if frames is not None and steps % 2 == 0:
+                    images = rgb if offset == 0 else camera_images(env.unwrapped.scene, profile.transform_rgb)
+                    save_frame(frames / f"{steps:04d}.jpg", images)
                 targets = torch.as_tensor(to_robot(action)[None], device=env.unwrapped.device)
                 _, _, terminated, truncated, _ = env.step(targets)
                 steps += 1
@@ -123,6 +151,9 @@ def main() -> None:
     parser.add_argument("--episodes", type=int, help="Number of episodes (default 1 without a manifest)")
     parser.add_argument("--seconds", type=float, help="Episode timeout (default 2 for smoke, 60 for policy)")
     parser.add_argument("--replan", type=int, default=5, help="Execute at most this many 30 Hz actions per query")
+    parser.add_argument(
+        "--record-frames", action="store_true", help="Save synchronized three-camera JPEGs at 15 Hz (one episode)"
+    )
     parser.add_argument("--device", default="cuda:0")
     parser.add_argument("--output", required=True, type=Path, help="New directory for results and reset images")
     args = parser.parse_args()
@@ -132,33 +163,11 @@ def main() -> None:
         parser.error("seconds and replan must be positive")
     plan = load_plan(args.layouts, args.seed, args.episodes)
     positions = {row["seed"]: row["start_xy"] for row in plan["episodes"]}
-    from isaaclab.app import AppLauncher
-
-    launcher = AppLauncher(headless=True, enable_cameras=True, device=args.device)
-    try:
-        from .environment import build_env
-
-        with TemporaryDirectory(prefix="storecups-") as generated:
-            env = build_env(
-                args.robot,
-                Path(generated),
-                plan["episodes"][0]["seed"],
-                args.device,
-                args.seconds,
-                layout_for_seed=positions.__getitem__,
-            )
-            try:
-                args.output.mkdir(parents=True, exist_ok=False)
-                rollout(args, env, plan)
-            finally:
-                env.close()
-    except BaseException:
-        # Kit can exit the process during shutdown. Preserve the original failure and its traceback.
-        traceback.print_exc()
-        launcher.app.close(exit_code=1)
-        raise
-    else:
-        launcher.app.close()
+    with arena_environment(
+        args.robot, plan["episodes"][0]["seed"], args.device, args.seconds, layout_for_seed=positions.__getitem__
+    ) as env:
+        args.output.mkdir(parents=True, exist_ok=False)
+        rollout(args, env, plan)
 
 
 if __name__ == "__main__":

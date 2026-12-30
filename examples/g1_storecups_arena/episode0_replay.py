@@ -7,15 +7,13 @@ import argparse
 from collections.abc import Iterator
 import json
 from pathlib import Path
-from tempfile import TemporaryDirectory
-import traceback
 from typing import Any
 
 import numpy as np
 
 from . import task
 from .evaluate import camera_rgb, observation
-from .environment import reset_and_refresh
+from .environment import arena_environment, reset_and_refresh
 from .fetch_robot import ROBOT
 from .episode0.layouts import OBJECTS
 
@@ -120,39 +118,21 @@ def main() -> None:
     if args.output.exists():
         raise FileExistsError(args.output)
 
-    from isaaclab.app import AppLauncher
-
-    from .environment import build_env
     from .episode0 import profile
 
-    launcher = AppLauncher(headless=True, enable_cameras=True, device=args.device)
-    try:
-        layout = profile.load_layout()
-        body = dict(zip(task.BODY_START, map(float, lower[0]), strict=True))
-
-        with TemporaryDirectory(prefix="storecups-ep0-") as directory:
-            env = build_env(
-                args.robot,
-                Path(directory),
-                args.seed,
-                args.device,
-                (args.steps + 60) / 30,
-                layout_for_seed=lambda _: [*layout["xy"][:2], layout["cup_c_xy"], layout["xy"][2]],
-                start=states[0],
-                body_start=body,
-                terminate_on_success=False,
-            )
-            try:
-                args.output.mkdir(parents=True, exist_ok=False)
-                rollout(args, env, states, actions)
-            finally:
-                env.close()
-    except BaseException:
-        traceback.print_exc()
-        launcher.app.close(exit_code=1)
-        raise
-    else:
-        launcher.app.close()
+    layout = profile.load_layout()
+    with arena_environment(
+        args.robot,
+        args.seed,
+        args.device,
+        (args.steps + 60) / 30,
+        layout_for_seed=lambda _: [*layout["xy"][:2], layout["cup_c_xy"], layout["xy"][2]],
+        start=states[0],
+        body_start=dict(zip(task.BODY_START, map(float, lower[0]), strict=True)),
+        terminate_on_success=False,
+    ) as env:
+        args.output.mkdir(parents=True, exist_ok=False)
+        rollout(args, env, states, actions)
 
 
 if __name__ == "__main__":

@@ -26,7 +26,7 @@ def _matching_xy(observed: list, planned: list) -> bool:
     )
 
 
-def _scene_plan(bench: dict, run: Path, seeds: range) -> dict | None:
+def read_scene_plan(bench: dict, run: Path, seeds: range) -> dict | None:
     manifest = run / "layouts.json"
     if "layout" not in bench and not manifest.exists():
         return None
@@ -93,7 +93,7 @@ def closed_loop_sections(bench: dict, run: Path, checkpoints: list[tuple[str, st
     if not seeds or len(checkpoints) not in (1, 2):
         raise ValueError("Expected one or two checkpoints and at least one episode")
     storecups = bench["evaluator"] == STORECUPS_EVALUATOR
-    plan = _scene_plan(bench, run, seeds) if storecups else None
+    plan = read_scene_plan(bench, run, seeds) if storecups else None
     labels = []
     results = []
     counts = []

@@ -10,6 +10,7 @@ import math
 import os
 import subprocess
 import sys
+from collections.abc import Callable
 from contextlib import contextmanager
 from copy import deepcopy
 from datetime import UTC, datetime
@@ -22,11 +23,10 @@ import yaml
 
 from examples.g1_storecups_arena.episode0.layouts import DEFAULT_LAYOUT, make_plan
 from examples.g1_storecups_arena.fetch_robot import ROBOT
-from scripts.g1_storecups.workflow_bench import STORECUPS_EVALUATOR, run_bench
+from scripts.g1_storecups.workflow_bench import ROOT, STORECUPS_EVALUATOR, run_bench
 from scripts.g1_storecups.workflow_report import write_report
 from scripts.g1_storecups.workflow_train import openpi_runtime, prepare_data, run_offline, run_train
 
-ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CONFIG = ROOT / "configs/experiments/g1_storecups_pi05.yaml"
 # YAML integers feed Python range() and CUDA device selection without coercion.
 Validator = jsonschema.validators.extend(
@@ -119,18 +119,16 @@ def load_bench_yaml(path: Path, schema: dict) -> dict[str, Any]:
     if error:
         raise ValueError(f"{path}: {error.json_path}: {error.message}")
     bench = config["bench"]
+    robot = Path(bench["robot"]).resolve()
+    if not robot.is_relative_to(ROOT):
+        raise ValueError("bench.robot must be accessible inside the repository mount")
     if bench["evaluator"] == STORECUPS_EVALUATOR:
+        if robot.name != ROBOT or bench["control_hz"] != 30:
+            raise ValueError(f"The StoreCups evaluator expects {ROBOT} and 30 Hz control")
         layout = {**deepcopy(DEFAULT_LAYOUT), **bench.get("layout", {})}
         if not all(math.isfinite(v) for key in ("cup_xy_range_m", "rack_xy_range_m") for v in layout[key]):
             raise ValueError("bench.layout ranges must be finite")
         bench["layout"] = layout
-    robot = Path(bench["robot"]).resolve()
-    if not robot.is_relative_to(ROOT):
-        raise ValueError("bench.robot must be accessible inside the repository mount")
-    if config["bench"]["evaluator"] == STORECUPS_EVALUATOR and (
-        robot.name != ROBOT or config["bench"]["control_hz"] != 30
-    ):
-        raise ValueError(f"The StoreCups evaluator expects {ROBOT} and 30 Hz control")
     return config
 
 
@@ -260,17 +258,22 @@ def execute(config: dict) -> Path:
     return write_report(config, run)
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG, help="Workflow YAML; paths use the repo root")
-    args = parser.parse_args()
-    config_path = args.config.resolve()
+def run_config_cli(
+    name: str, description: str, default: Path, load: Callable[[Path], dict], run: Callable[[dict], Path]
+) -> None:
+    parser = argparse.ArgumentParser(description=description)
+    parser.add_argument("--config", type=Path, default=default, help=f"{name} YAML; paths use the repo root")
+    path = parser.parse_args().config.resolve()
     os.chdir(ROOT)
     try:
-        report = execute(load_config(config_path))
+        report = run(load(path))
     except (RuntimeError, ValueError, OSError, subprocess.CalledProcessError, yaml.YAMLError) as exc:
-        parser.exit(1, f"Workflow failed: {exc}\n")
+        parser.exit(1, f"{name} failed: {exc}\n")
     print(f"Evaluation report: {report}", flush=True)
+
+
+def main() -> None:
+    run_config_cli("Workflow", __doc__, DEFAULT_CONFIG, load_config, execute)
 
 
 if __name__ == "__main__":
