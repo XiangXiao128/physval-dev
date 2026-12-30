@@ -59,10 +59,11 @@ uv run python -m scripts.g1_storecups.workflow --config configs/experiments/g1_s
 | `offline.seed`、`offline.batch_size` | 验证时的采样种子和推理 batch。 |
 | `bench.name`、`evaluator`、`image`、`robot` | 基准名称、容器内可用的 Python 评测模块、镜像与机器人 USD。标准场景为固定基座 G1-29 + 双 Dex1 收杯。 |
 | `bench.seed`、`episodes`、`seconds`、`replan`、`control_hz` | 默认种子从 42 开始，共 20 个回合，每回合 60 秒，每执行 5 个动作重新观测。G1 环境控制频率为 30 Hz。 |
+| `bench.layout.mode`、`cup_xy_range_m`、`rack_xy_range_m` | `fixed` 使用示范 0 布局；`random` 在标定布局周围对每只杯和杯架独立施加 XY 偏移。两个范围都是按轴的正负上限（米），默认均为 [0.02, 0.02]。每次评测的 `layouts.json` 记下两份权重共用的坐标。 |
 | `bench.gpu`、`bench.policy_gpu` | 分别覆盖仿真和推理设备。两项均省略时，两者共享第一张可见卡。 |
 | `output_root` | 所有运行目录的父目录，默认 `outputs/g1_storecups-workflow`。 |
 
-内置成功判据要求两只杯子直立套叠、杯架在桌面、指尖撤开，并且连续 15 个控制步保持稳定。自定义 `bench.evaluator` 须能由容器中的 `python -m` 启动，接受 `--robot --host --port --seed --episodes --seconds --replan --output`，与策略服务通信，并写出兼容的 `results.json`。未成功回合应运行到时限。
+内置成功判据要求三只杯子在同一杯架中直立套叠、杯架在桌面、指尖撤开，并且连续 15 个控制步保持稳定。自定义 `bench.evaluator` 须能由容器中的 `python -m` 启动，接受 `--robot --host --port --seed --episodes --seconds --replan --output`，与策略服务通信，并写出兼容的 `results.json`。未成功回合应运行到时限。
 
 ## 首次安装
 

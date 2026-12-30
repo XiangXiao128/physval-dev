@@ -1,6 +1,6 @@
 # 第 0 条示范的固定 StoreCups 场景
 
-这个配置复现第 0 条 G1 + Dex1 示范开始时的桌面、三只纸杯、双 U 形杯架和三路 RGB 相机。固定同一初态后，可用示范动作和策略动作比较移架、抓杯的行为。运行入口为同目录上一级的 `episode0_replay.py`。
+这个配置复现第 0 条 G1 + Dex1 示范开始时的桌面、三只纸杯、双 U 形杯架和三路 RGB 相机。固定同一初态后，可用示范动作和策略动作比较移架、抓杯。上一级的 `episode0_replay.py` 运行固定初态诊断，`evaluate.py` 使用相同的三杯道具、标定相机和控制器，按种子布局评测。
 
 | 文件 | 用途 |
 |---|---|
@@ -12,7 +12,9 @@
 
 同一套机器人、道具和相机安装可用这组相机与几何参数作为校准初值。`layout.json`、第 0 帧关节状态和第 210 帧实拍终点专属本条示范。拟合使用机器人双指闭合时的几何间隙以及头部、双腕画面。冻结后，初段头部杯架轮廓重投影中位 2.62 px，P90 为 5.17 px；留出帧左右腕钢丝落脚点 RMS 误差分别为 7.47、13.56 px。第 210 帧独立重建的架心 (0.4536, −0.0145) m，偏航 +11.25°。腕部遮挡、杯架轻微倒角和桌面高度估计带来厘米级位置不确定性。
 
-自定义 runner 可将 `profile.build_props` 与 `profile.configure` 分别传给 Arena 的 `build_env`，同时提供该条示范的起始关节状态、`layout_for_seed` 与 `table_z`。若 runner 自行调用材质与伺服配置，使用 `calibrated_props.build_props` 取得原始几何，再依据 `scene.json` 调用 `materials.apply`。两种方式各自应用一次手增益和材质即可。
+自定义 runner 可直接调用 `environment.build_env`。默认使用 `profile.build_props` 生成带材质的三杯和架，使用 `profile.configure` 设置相机、桌面和伺服，机器人从示范首帧的关节位置启动。传入 `props_builder=` 或 `configure_scene=` 时，对应回调各调用一次。自定义回调可先调用 `profile.configure(cfg)`，再修改需要覆盖的设置并返回 `cfg`。`table_z` 指水平桌面的世界高度（米）。更改桌面形状、杯架几何或叠放任务时，也应检查成功判定是否仍适用。
+
+`layout_for_seed(seed)` 可以返回按 A、B、C、架顺序排列的四行 XY。兼容旧的三行 A、B、架输入，杯 C 使用 `layout.json` 中的 `cup_c_xy`。配对评测的 `--layouts` 清单使用完整四行，各个 checkpoint 的运行结果含有四个物体复位后的实测 XY。
 
 标定源数据为 Apache-2.0 发布的 StoreCups 固定修订版。该版本 `meta/info.json` 的 SHA-256 为 `9c4f5574a73ee119712387ca636c3d53e0ae50963a06a9695cd9ad7b803a1689`。本目录仅保存拟合参数与程序。[示范数据与固定版本](https://huggingface.co/datasets/unitreerobotics/G1_Dex1_StoreCups/tree/164f5260bf1a3c8885fc21304d6162beb98822f8)
 

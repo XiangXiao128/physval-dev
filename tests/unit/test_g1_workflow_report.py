@@ -139,3 +139,25 @@ def test_requires_complete_final_validation(experiment: tuple[dict, Path], defec
     with pytest.raises(ValueError):
         report.write_report(config, root)
     assert not (root / "REPORT.md").exists()
+
+
+def test_training_report_checks_final_calibrated_reset(experiment: tuple[dict, Path]) -> None:
+    from examples.g1_storecups_arena.episode0.layouts import make_plan
+
+    cfg, root = experiment
+    bench = cfg["bench"]
+    bench["layout"] = {"mode": "fixed"}
+    manifest = make_plan(bench["layout"], bench["seed"], bench["episodes"])
+    (root / "layouts.json").write_text(json.dumps(manifest))
+    path = root / "bench/step-4/results.json"
+    result = json.loads(path.read_text())
+    result.update(scene=manifest["scene"], object_order=manifest["object_order"])
+    for row, planned in zip(result["episodes"], manifest["episodes"], strict=True):
+        row["start_xy"] = planned["start_xy"]
+    path.write_text(json.dumps(result))
+    text = report.write_report(cfg, root).read_text()
+    assert "三杯一架" in text and "(layouts.json)" in text and "训练 loss" in text and "离线验证" in text
+    result["episodes"][0]["start_xy"][3][1] += 0.02
+    path.write_text(json.dumps(result))
+    with pytest.raises(ValueError, match="reset coordinates"):
+        report.write_report(cfg, root)

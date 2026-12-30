@@ -94,3 +94,124 @@ def test_invalid_results_do_not_publish_report(experiment: tuple[dict, Path], de
     with pytest.raises(ValueError):
         write_replay_report(cfg, run)
     assert not (run / "REPORT.md").exists()
+
+
+def configure_four_object_results(config: dict, run: Path, mode: str) -> dict:
+    import struct
+
+    from examples.g1_storecups_arena.episode0.layouts import make_plan
+
+    bench = config["bench"]
+    bench["layout"] = {"mode": mode}
+    manifest = make_plan(bench["layout"], bench["seed"], bench["episodes"])
+    (run / "layouts.json").write_text(json.dumps(manifest))
+    for source in sorted((run / "bench").glob("*/results.json")):
+        result = json.loads(source.read_text())
+        result.update(scene=manifest["scene"], object_order=manifest["object_order"])
+        for row, planned in zip(result["episodes"], manifest["episodes"], strict=True):
+            row["start_xy"] = [[struct.unpack("f", struct.pack("f", v))[0] for v in xy] for xy in planned["start_xy"]]
+        source.write_text(json.dumps(result))
+    return manifest
+
+
+@pytest.mark.parametrize("mode", ["fixed", "random"])
+def test_paired_calibrated_scene_report(experiment: tuple[dict, Path], mode: str) -> None:
+    from scripts.g1_storecups.replay_report import write_replay_report
+
+    config, run = experiment
+    plan = configure_four_object_results(config, run, mode)
+    text = write_replay_report(config, run).read_text()
+    assert plan["scene"] in text and "(layouts.json)" in text and "(config.yaml)" in text
+    assert ("固定布局" if mode == "fixed" else "随机布局") in text
+    assert "| 种子 | 杯 A | 杯 B | 杯 C | 杯架 |" in text
+    x, y = plan["episodes"][0]["start_xy"][2]
+    assert f"({x:.4f}, {y:.4f})" in text
+    assert "+33.3 个百分点" in text
+
+
+@pytest.mark.parametrize(
+    "defect",
+    [
+        "no_manifest",
+        "bad_manifest_seed",
+        "bad_manifest_scene",
+        "bad_manifest_order",
+        "bad_manifest_xy",
+        "config_layout",
+        "no_scene",
+        "unknown_scene",
+        "no_order",
+        "bad_order",
+        "third_cup",
+        "both_resets",
+        "wrong_seed",
+    ],
+)
+def test_rejects_unpaired_or_mislabelled_three_cup_results(experiment: tuple[dict, Path], defect: str) -> None:
+    from scripts.g1_storecups.replay_report import write_replay_report
+
+    cfg, run = experiment
+    plan = configure_four_object_results(cfg, run, "random")
+    manifest = run / "layouts.json"
+    if defect == "no_manifest":
+        manifest.unlink()
+    elif defect.startswith("bad_manifest"):
+        if defect == "bad_manifest_seed":
+            plan["episodes"][-1]["seed"] += 1
+        elif defect == "bad_manifest_scene":
+            plan["scene"] = "different_scene"
+        elif defect == "bad_manifest_order":
+            plan["object_order"].reverse()
+        else:
+            plan["episodes"][1]["start_xy"][2][0] += 0.01
+        manifest.write_text(json.dumps(plan))
+    elif defect == "config_layout":
+        cfg["bench"]["layout"]["mode"] = "fixed"
+    else:
+        paths = sorted((run / "bench").glob("*/results.json"))
+        for path in (paths if defect == "both_resets" else paths[1:]):
+            result = json.loads(path.read_text())
+            if defect == "no_scene":
+                del result["scene"]
+            elif defect == "unknown_scene":
+                result["scene"] += "_other"
+            elif defect == "no_order":
+                del result["object_order"]
+            elif defect == "bad_order":
+                result["object_order"][2:] = ["rack", "cup_c"]
+            elif defect == "third_cup":
+                result["episodes"][0]["start_xy"].pop(2)
+            elif defect == "wrong_seed":
+                result["episodes"].reverse()
+            else:
+                result["episodes"][0]["start_xy"][2][1] += 0.001
+            path.write_text(json.dumps(result))
+    with pytest.raises(ValueError):
+        write_replay_report(cfg, run)
+    assert not (run / "REPORT.md").exists()
+
+
+def test_unversioned_archives_and_custom_evaluators(experiment: tuple[dict, Path]) -> None:
+    from scripts.g1_storecups.replay_report import write_replay_report
+
+    cfg, run = experiment
+    assert "历史两杯一架" in write_replay_report(cfg, run).read_text()
+    for source in (run / "bench").glob("*/results.json"):
+        result = json.loads(source.read_text())
+        for row in result["episodes"]:
+            row["start_xy"].append([0.3, -0.1])
+        source.write_text(json.dumps(result))
+    with pytest.raises(ValueError):
+        write_replay_report(cfg, run)
+    cfg["bench"]["evaluator"] = "third_party.evaluator"
+    report = write_replay_report(cfg, run).read_text()
+    assert "历史两杯" not in report and "layouts.json" not in report and "2/3" in report
+
+
+def test_new_config_cannot_publish_legacy_results(experiment: tuple[dict, Path]) -> None:
+    from scripts.g1_storecups.replay_report import write_replay_report
+
+    cfg, run = experiment
+    cfg["bench"]["layout"] = {"mode": "fixed"}
+    with pytest.raises(ValueError, match="layouts.json"):
+        write_replay_report(cfg, run)

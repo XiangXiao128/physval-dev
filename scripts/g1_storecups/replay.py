@@ -51,7 +51,7 @@ def execute(config: dict) -> Path:
     print(f"Evaluation directory: {run}", flush=True)
     for index, (entry, checkpoint) in enumerate(zip(config["checkpoints"], checkpoints, strict=True), start=1):
         print(f"Running checkpoint {index}/{len(checkpoints)}: {entry['name']} ({checkpoint})", flush=True)
-        run_bench(bench, python, env, checkpoint, run / f"bench/checkpoint-{index}")
+        run_bench(bench, python, env, checkpoint, run / f"bench/checkpoint-{index}", layouts_path=run / "layouts.json")
     return write_replay_report(config, run)
 
 

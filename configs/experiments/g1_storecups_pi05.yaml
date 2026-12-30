@@ -41,6 +41,11 @@ bench:
   # gpu and policy_gpu optionally override the first visible GPU for evaluation.
   port: 8310
   seed: 42
+  # Each checkpoint reuses the same layouts, one per seed starting at bench.seed.
+  layout:
+    mode: random  # fixed uses the unmodified episode-0 poses each time.
+    cup_xy_range_m: [0.02, 0.02]  # independent +/- [X, Y] offsets per cup (metres)
+    rack_xy_range_m: [0.02, 0.02]
   episodes: 20
   seconds: 60
   replan: 5

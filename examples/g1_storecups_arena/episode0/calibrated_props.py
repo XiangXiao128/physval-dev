@@ -6,6 +6,9 @@ from pathlib import Path
 from examples.g1_storecups_arena.props import build_props as build_cup_and_rack
 
 CUP_HEIGHT = 0.072824880
+CUP_RIM_RADIUS = 0.041559118
+CUP_BOTTOM_RADIUS = 0.033718520
+RACK_BASE_RADIUS = 0.056322741
 WIRE_RADIUS = 0.00273316
 # Each loop starts at the +X foot and ends at the -X foot, in rack-local metres.
 WIRE_CENTERLINES = {
@@ -70,9 +73,9 @@ def build_props(directory: Path) -> tuple[Path, Path]:
     return build_cup_and_rack(
         directory,
         cup_height=CUP_HEIGHT,
-        bottom_radius=0.033718520,
-        rim_radius=0.041559118,
-        rack_radius=0.056322741,
+        bottom_radius=CUP_BOTTOM_RADIUS,
+        rim_radius=CUP_RIM_RADIUS,
+        rack_radius=RACK_BASE_RADIUS,
         wire_radius=WIRE_RADIUS,
         wire_centerlines=WIRE_CENTERLINES,
     )

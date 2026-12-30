@@ -55,7 +55,8 @@ def test_workflow_calls_final_checkpoint_and_publishes_config(workflow, tmp_path
     monkeypatch.setattr(workflow, "run_train", lambda *args: calls.append("train"))
     monkeypatch.setattr(workflow, "run_offline", lambda *args: calls.append("offline"))
 
-    def simulate(bench: dict, python: Path, env: dict, checkpoint: Path, output: Path) -> None:
+    def simulate(bench: dict, python: Path, env: dict, checkpoint: Path, output: Path, *, layouts_path: Path) -> None:
+        assert layouts_path.is_file()
         assert output.parent.name == "bench"
         assert output.name == f"step-{checkpoint.name}"
         calls.append(checkpoint.name)
@@ -99,3 +100,13 @@ def test_omitted_gpu_selects_one_and_accepts_odd_global_batch(workflow, tmp_path
     path = tmp_path / "single.yaml"
     path.write_text(yaml.safe_dump(config))
     assert workflow.load_config(path)["training"]["gpus"] == 1
+
+
+@pytest.mark.parametrize("invalid", [[-0.01, 0], [0.01], [True, 0], [float("inf"), 0], [0, float("nan")]])
+def test_invalid_layout_range_is_rejected(workflow, tmp_path: Path, invalid: list) -> None:
+    config = workflow.load_config(workflow.DEFAULT_CONFIG)
+    config["bench"]["layout"]["cup_xy_range_m"] = invalid
+    path = tmp_path / "config.yaml"
+    path.write_text(yaml.safe_dump(config))
+    with pytest.raises(ValueError):
+        workflow.load_config(path)

@@ -53,6 +53,6 @@ checkpoints:
 uv run --frozen python -m scripts.g1_storecups.replay --config configs/experiments/g1_storecups_replay.yaml
 ```
 
-第一项是基线。默认每份权重运行 20 个配对回合，使用相同初始布局和种子 42–61，每回合最多 60 秒。可在 `bench` 中调整回合数、种子和时限。终端会打印报告路径，默认是 `outputs/g1_storecups-replay/<运行编号>/REPORT.md`，闭环汇总表和逐场景表与微调报告相同。双权重对比还会给出成功率差（百分点）及各模型独自成功的场景数。[中文操作手册](scripts/g1_storecups/WORKFLOW.zh-CN.md) · [开发与单元测试](CONTRIBUTING.md)
+第一项是基线。两份权重共用示范 0 标定的三杯一架场景及运行目录里的 `layouts.json`。默认使用种子 42–61，各初始物体的 XY 独立扰动 ±2 cm，每回合最多 60 秒。把 `bench.layout.mode` 改为 `fixed` 即可固定到实拍初态；`cup_xy_range_m` 与 `rack_xy_range_m` 分别控制杯和架的扰动范围。[布局配置示例](examples/g1_storecups_arena/README.md#yaml-控制回合布局)终端会打印报告路径，默认是 `outputs/g1_storecups-replay/<运行编号>/REPORT.md`，闭环汇总表和逐场景表与微调报告相同。双权重对比还会给出成功率差（百分点）及各模型独自成功的场景数。[中文操作手册](scripts/g1_storecups/WORKFLOW.zh-CN.md) · [开发与单元测试](CONTRIBUTING.md)
 
 要把同一条实拍示范和一个 checkpoint 放在相同的第 0 条示范初态下比较，请使用[三路相机标定的固定场景回放](examples/g1_storecups_arena/episode0/README.md)。该入口输出逐步轨迹、相机图像和杯架落点误差。

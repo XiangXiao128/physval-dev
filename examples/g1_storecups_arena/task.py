@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""StoreCups policy coordinates and two-cup evaluation geometry (metres, XYZW)."""
+"""StoreCups policy coordinates and stack success predicates (metres, XYZW)."""
 
 from __future__ import annotations
+
+from functools import lru_cache
 
 import numpy as np
 
@@ -116,3 +118,77 @@ def stable_stack(poses: np.ndarray, velocities: np.ndarray, fingertips: np.ndarr
         and np.all(np.linalg.norm(velocities[:, 3:], axis=1) < 0.22)
         and distances.min() > 0.077
     )
+
+
+@lru_cache
+def _calibrated_table_height() -> float:
+    from examples.g1_storecups_arena.episode0.profile import load_layout
+
+    return load_layout()["table_z"]
+
+
+def three_cup_stack(
+    poses: np.ndarray, previous_poses: np.ndarray | None, fingertips: np.ndarray, dt: float = 1 / 30
+) -> bool:
+    """One settled frame in the calibrated scene; the caller counts SETTLE_STEPS consecutive frames.
+
+    Rows are cup A, B, C and rack. Each pose is a bottom origin and a world XYZW orientation.
+    Velocity is measured over the previous control interval in seconds. The first frame has no velocity estimate.
+    All three cups must telescope into their neighbour and the bottom cup must rest on the disk.
+    """
+    from examples.g1_storecups_arena.episode0.calibrated_props import CUP_BOTTOM_RADIUS, CUP_RIM_RADIUS
+    from examples.g1_storecups_arena.episode0.calibrated_props import CUP_HEIGHT as calibrated_height
+    from examples.g1_storecups_arena.episode0.layouts import rack_on_table
+
+    if previous_poses is None or not np.isfinite(dt) or dt <= 0:
+        return False
+    poses = np.asarray(poses, dtype=float)
+    previous_poses = np.asarray(previous_poses, dtype=float)
+    fingertips = np.asarray(fingertips)
+    if poses.shape != (4, 7) or previous_poses.shape != poses.shape or fingertips.shape != (4, 3):
+        return False
+    if not all(np.isfinite(a).all() for a in (poses, previous_poses, fingertips)):
+        return False
+    if np.any(np.linalg.norm(poses[:, :3] - previous_poses[:, :3], axis=1) >= 0.023 * dt):
+        return False
+    quats, previous_quats = poses[:, 3:], previous_poses[:, 3:]
+    norms = np.linalg.norm(quats, axis=1, keepdims=True)
+    previous_norms = np.linalg.norm(previous_quats, axis=1, keepdims=True)
+    if not np.allclose(norms, 1, atol=0.001) or not np.allclose(previous_norms, 1, atol=0.001):
+        return False
+    quats, previous_quats = quats / norms, previous_quats / previous_norms
+    # q and -q encode the same orientation; the absolute dot gives the shortest rotation angle.
+    cos_half_angle = np.abs(np.sum(quats * previous_quats, axis=1))
+    angular_travel = 2 * np.arccos(np.clip(cos_half_angle, 0, 1))
+    if np.any(angular_travel >= 0.22 * dt):
+        return False
+    qx, qy, qz, qw = quats.T
+    axes = np.column_stack((2 * (qx * qz + qw * qy), 2 * (qy * qz - qw * qx), 1 - 2 * (qx**2 + qy**2)))
+    if np.any(axes[:, 2] < 0.97):
+        return False
+    rack = poses[-1, :3]
+    if abs(rack[2] - _calibrated_table_height()) >= 0.006 or not rack_on_table(rack[:2]):
+        return False
+    order = np.argsort(poses[:3, 2])
+    cups = poses[order, :3]
+    bottom = cups[0]
+    cup_axes = axes[order]
+    if abs(bottom[2] - rack[2] - RACK_FLOOR) >= 0.006 or np.any(
+        np.linalg.norm(cups[:, :2] - rack[:2], axis=1) >= 0.017
+    ):
+        return False
+    for lower, higher, lower_axis, higher_axis in zip(cups[:-1], cups[1:], cup_axes[:-1], cup_axes[1:], strict=True):
+        displacement = higher - lower
+        rise = displacement @ lower_axis
+        if not 0.006 < rise < 0.035:
+            return False
+        # Compare the upper cup's bottom and its axis at the lower rim, allowing 2 mm for contact geometry.
+        clearance = rise * (CUP_RIM_RADIUS - CUP_BOTTOM_RADIUS) / calibrated_height + 0.002
+        lateral_at_bottom = displacement - rise * lower_axis
+        axis_dot = higher_axis @ lower_axis
+        lateral_at_rim = lateral_at_bottom + (calibrated_height - rise) * (higher_axis / axis_dot - lower_axis)
+        if max(np.linalg.norm(lateral_at_bottom), np.linalg.norm(lateral_at_rim)) >= clearance:
+            return False
+    centres = cups + cup_axes * calibrated_height / 2
+    distances = np.linalg.norm(fingertips[:, None, :] - centres[None, :, :], axis=2)
+    return bool(distances.min() > 0.077)

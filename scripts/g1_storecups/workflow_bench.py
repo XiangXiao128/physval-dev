@@ -7,6 +7,7 @@ import fcntl
 import http.client
 import json
 import os
+import shutil
 from pathlib import Path
 import socket
 import subprocess
@@ -14,6 +15,8 @@ import tempfile
 import time
 from typing import Any
 import uuid
+
+from examples.g1_storecups_arena.episode0.layouts import make_plan
 
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / "artifacts/storecups-arena"
@@ -166,6 +169,7 @@ def run_bench(
     output: Path,
     *,
     evaluator_args: list[str] | None = None,
+    layouts_path: Path | None = None,
 ) -> None:
     """Start a private policy server and publish a completed rollout directory atomically."""
     if output.exists():
@@ -188,6 +192,14 @@ def run_bench(
             raise RuntimeError(f"Policy port {port} is unavailable: {exc}") from exc
         mount = Path(staging).resolve()
         command = _docker_command(bench, mount, name, evaluator_args)
+        if bench["evaluator"] == STORECUPS_EVALUATOR and (layouts_path is not None or "layout" in bench):
+            manifest = mount / "layouts.json"
+            if layouts_path is None:
+                plan = make_plan(bench["layout"], bench["seed"], bench["episodes"])
+                manifest.write_text(json.dumps(plan, allow_nan=False))
+            else:
+                shutil.copyfile(layouts_path, manifest)
+            command.extend(["--layouts", "/results/layouts.json"])
         with policy_log.open("w") as logger, sim_log.open("w") as sim_logger:
             server = subprocess.Popen(
                 [str(python), "-u", "-m", "examples.g1_storecups_arena.serve", str(checkpoint), "--port", str(port)],

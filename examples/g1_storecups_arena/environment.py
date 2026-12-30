@@ -2,16 +2,101 @@
 """Build one StoreCups PhysX environment after launching the Arena 0.4 simulation app."""
 
 from collections.abc import Callable, Mapping, Sequence
+from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 
+from . import task
+from .episode0 import profile
 from .fetch_robot import ROBOT
-from .props import build_props
-from .task import BODY_START, CAMERAS, JOINTS, PROMPT, SETTLE_STEPS, START, TABLE_Z, layout, stable_stack, to_robot
+from .episode0.layouts import DEFAULT_LAYOUT, OBJECTS, make_plan
+from .task import BODY_START, CAMERAS, JOINTS, PROMPT, SETTLE_STEPS, to_robot
 
-OBJECTS = ("cup_a", "cup_b", "rack")
 TIPS = tuple(f"{side}_hand_Link{i}_3" for side in ("left", "right") for i in (1, 2))
+
+
+def reset_and_refresh(env: Any, ids: list[int], state: np.ndarray, seed: int) -> None:
+    import torch
+
+    base = env.unwrapped
+    scene = base.scene
+    robot = scene["robot"]
+
+    def physical_state() -> tuple:
+        return (
+            robot.data.joint_pos.torch[0, ids].clone(),
+            *(scene[name].data.root_link_pose_w.torch[0].clone() for name in OBJECTS),
+        )
+
+    base.storecups_seed = seed
+    env.reset(seed=seed)
+    initial = physical_state()
+    hold = torch.as_tensor(task.to_robot(state)[None], device=base.device)
+    _, _, terminated, truncated, _ = env.step(hold)
+    if terminated.item() or (truncated.item() and base.max_episode_length > 1):
+        raise RuntimeError("Unexpected termination during camera warmup")
+    env.reset(seed=seed)
+    tick = base.sim.get_physics_step_count()
+    scene.write_data_to_sim()
+    base.sim.forward()
+    for _ in range(4):
+        base.sim.render()
+        for name in task.CAMERAS:
+            scene[name].update(0.0, force_recompute=True)
+    if base.sim.get_physics_step_count() != tick or not all(
+        torch.equal(a, b) for a, b in zip(initial, physical_state(), strict=True)
+    ):
+        raise RuntimeError("Camera warmup changed the reset state")
+
+
+class _StackHistory:
+    def __init__(self) -> None:
+        self.previous: np.ndarray | None = None
+        self.count = 0
+
+    def observe(self, poses: np.ndarray, tips: np.ndarray, dt: float) -> bool:
+        stable = task.three_cup_stack(poses, self.previous, tips, dt=dt)
+        self.previous = poses.copy()
+        self.count = self.count + 1 if stable else 0
+        return self.count >= SETTLE_STEPS
+
+
+def _default_xy(seed: int) -> list:
+    return make_plan(DEFAULT_LAYOUT, seed, 1)["episodes"][0]["start_xy"]
+
+
+def _four_object_xy(xy: Sequence, cup_c_xy: Sequence[float]) -> list:
+    coordinates = np.asarray(xy, dtype=float)
+    if coordinates.shape == (3, 2):
+        coordinates = np.insert(coordinates, 2, cup_c_xy, axis=0)
+    if coordinates.shape != (4, 2) or not np.isfinite(coordinates).all():
+        raise ValueError("Expected finite XY rows for cup A, B, C and rack, or legacy A, B and rack")
+    return coordinates.tolist()
+
+
+def _finish_scene(
+    cfg: Any,
+    configure_scene: Callable[[Any], Any],
+    cup_c_xy: Sequence[float],
+    table_z: float,
+    override_table_z: bool,
+    terminate_on_success: bool,
+) -> Any:
+    cfg = configure_scene(cfg)
+    if not hasattr(cfg.scene, "cup_c"):
+        cfg.scene.cup_c = deepcopy(cfg.scene.cup_a)
+        cfg.scene.cup_c.prim_path = "{ENV_REGEX_NS}/cup_c"
+    cfg.scene.cup_c.init_state.pos = (*cup_c_xy, table_z + 0.001)
+    if override_table_z:
+        table = cfg.scene.table
+        table.init_state.pos = (*table.init_state.pos[:2], table_z - table.spawn.size[2] / 2)
+    for name in OBJECTS:
+        getattr(cfg.scene, name).spawn.activate_contact_sensors = True
+    if not terminate_on_success:
+        cfg.terminations.success = None
+    return cfg
 
 
 def build_env(
@@ -27,6 +112,7 @@ def build_env(
     body_start: Mapping[str, float] | None = None,
     table_z: float | None = None,
     configure_scene: Callable[[Any], Any] | None = None,
+    terminate_on_success: bool = True,
 ) -> Any:
     import isaaclab.envs.mdp as mdp
     import isaaclab.sim as sim
@@ -45,18 +131,27 @@ def build_env(
 
     if robot_path.name != ROBOT or not robot_path.is_file():
         raise FileNotFoundError(f"Expected the official {ROBOT} in {robot_path.parent}")
-    layout_for_seed = layout if layout_for_seed is None else layout_for_seed
-    props_builder = build_props if props_builder is None else props_builder
-    table_z = TABLE_Z if table_z is None else table_z
-    start = START if start is None else start
-    body_start = BODY_START if body_start is None else body_start
+    calibration = profile.load_layout()
+    layout_for_seed = _default_xy if layout_for_seed is None else layout_for_seed
+    props_builder = profile.build_props if props_builder is None else props_builder
+    configure_scene = profile.configure if configure_scene is None else configure_scene
+    override_table_z = table_z is not None and table_z != calibration["table_z"]
+    table_z = calibration["table_z"] if table_z is None else table_z
+    if not np.isfinite(table_z):
+        raise ValueError("table_z must be finite")
+    start = profile.START_STATE if start is None else start
+    if body_start is None:
+        body_start = dict(zip(BODY_START, profile.START_LOWER, strict=True))
     cup, rack = props_builder(generated.resolve())
     namespace = "{ENV_REGEX_NS}"
     defaults = dict(body_start) | dict(zip(JOINTS, map(float, to_robot(start)), strict=True))
 
+    def coordinates(episode_seed: int) -> list:
+        return _four_object_xy(layout_for_seed(episode_seed), calibration["cup_c_xy"])
+
     def reset_layout(env: Any, env_ids: Any) -> None:
         mdp.reset_scene_to_default(env, env_ids, reset_joint_targets=True)
-        coords = layout_for_seed(getattr(env, "storecups_seed", seed))
+        coords = coordinates(getattr(env, "storecups_seed", seed))
         for name, xy in zip(OBJECTS, coords, strict=True):
             obj = env.scene[name]
             pose = obj.data.default_root_pose.torch.clone()
@@ -68,19 +163,23 @@ def build_env(
         def __init__(self, cfg: Any, env: Any):
             super().__init__(cfg, env)
             self.tip_ids, _ = env.scene["robot"].find_bodies(list(TIPS), preserve_order=True)
-            self.count = 0
+            self.history = _StackHistory()
 
         def reset(self, env_ids: Any = None) -> None:
             if env_ids is None or isinstance(env_ids, slice) or len(env_ids):
-                self.count = 0
+                self.history = _StackHistory()
 
         def __call__(self, env: Any) -> Any:
             bodies = [env.scene[name].data for name in OBJECTS]
             poses = torch.stack([body.root_link_pose_w.torch[0] for body in bodies]).cpu().numpy()
-            velocities = torch.stack([body.root_link_vel_w.torch[0] for body in bodies]).cpu().numpy()
             tips = env.scene["robot"].data.body_pos_w.torch[0, self.tip_ids].cpu().numpy()
-            self.count = self.count + 1 if stable_stack(poses, velocities, tips) else 0
-            return torch.tensor([self.count >= SETTLE_STEPS], device=env.device)
+            if override_table_z:
+                # Score the custom table in the same vertical frame as the calibrated geometry.
+                dz = calibration["table_z"] - table_z
+                poses[:, 2] += dz
+                tips = tips + [0.0, 0.0, dz]
+            success = self.history.observe(poses, tips, env.step_dt)
+            return torch.tensor([success], device=env.device)
 
     def configure(cfg: Any) -> Any:
         cfg.sim.dt = 1 / 120
@@ -124,7 +223,10 @@ def build_env(
             ),
             init_state=AssetBaseCfg.InitialStateCfg(pos=(0, 0, -0.02)),
         )
-        for name, xy in zip(OBJECTS, layout_for_seed(seed), strict=True):
+        initial = dict(zip(OBJECTS, coordinates(seed), strict=True))
+        # Keep actor creation order identical to the calibrated episode-0 replay.
+        for name in ("cup_a", "cup_b", "rack"):
+            xy = initial[name]
             setattr(
                 cfg.scene,
                 name,
@@ -178,7 +280,7 @@ def build_env(
                 ("time_out", TerminationTermCfg, TerminationTermCfg(func=mdp.time_out, time_out=True)),
             ],
         )()
-        return cfg if configure_scene is None else configure_scene(cfg)
+        return _finish_scene(cfg, configure_scene, initial["cup_c"], table_z, override_table_z, terminate_on_success)
 
     arena = IsaacLabArenaEnvironment(name="unitree_g1_dex1_storecups", scene=Scene(), env_cfg_callback=configure)
     builder = ArenaEnvBuilder(

@@ -15,9 +15,10 @@ import numpy as np
 
 from . import task
 from .evaluate import camera_rgb, observation
+from .environment import reset_and_refresh
 from .fetch_robot import ROBOT
+from .episode0.layouts import OBJECTS
 
-OBJECTS = ("cup_a", "cup_b", "cup_c", "rack")
 REPLAN = 5
 
 
@@ -45,40 +46,6 @@ def policy_actions(policy: Any, env: Any, ids: list[int]) -> Iterator[np.ndarray
                 f"Expected a finite policy chunk with at least {REPLAN} rows and 16 columns, got {chunk.shape}"
             )
         yield from chunk[:REPLAN]
-
-
-def reset_and_refresh(env: Any, ids: list[int], state: np.ndarray, seed: int) -> None:
-    import torch
-
-    base = env.unwrapped
-    scene = base.scene
-    robot = scene["robot"]
-
-    def physical_state() -> tuple:
-        return (
-            robot.data.joint_pos.torch[0, ids].clone(),
-            *(scene[name].data.root_link_pose_w.torch[0].clone() for name in OBJECTS),
-        )
-
-    base.storecups_seed = seed
-    env.reset(seed=seed)
-    initial = physical_state()
-    hold = torch.as_tensor(task.to_robot(state)[None], device=base.device)
-    _, _, terminated, truncated, _ = env.step(hold)
-    if terminated.item() or truncated.item():
-        raise RuntimeError("Unexpected termination during camera warmup")
-    env.reset(seed=seed)
-    tick = base.sim.get_physics_step_count()
-    scene.write_data_to_sim()
-    base.sim.forward()
-    for _ in range(4):
-        base.sim.render()
-        for name in task.CAMERAS:
-            scene[name].update(0.0, force_recompute=True)
-    if base.sim.get_physics_step_count() != tick or not all(
-        torch.equal(a, b) for a, b in zip(initial, physical_state(), strict=True)
-    ):
-        raise RuntimeError("Camera warmup changed the reset state")
 
 
 def rollout(args: argparse.Namespace, env: Any, states: np.ndarray, actions: np.ndarray) -> None:
@@ -163,13 +130,6 @@ def main() -> None:
         layout = profile.load_layout()
         body = dict(zip(task.BODY_START, map(float, lower[0]), strict=True))
 
-        def configure(cfg: Any) -> Any:
-            cfg = profile.configure(cfg)
-            cfg.terminations.success = None
-            for name in OBJECTS:
-                getattr(cfg.scene, name).spawn.activate_contact_sensors = True
-            return cfg
-
         with TemporaryDirectory(prefix="storecups-ep0-") as directory:
             env = build_env(
                 args.robot,
@@ -177,12 +137,10 @@ def main() -> None:
                 args.seed,
                 args.device,
                 (args.steps + 60) / 30,
-                props_builder=profile.build_props,
-                layout_for_seed=lambda _: layout["xy"],
+                layout_for_seed=lambda _: [*layout["xy"][:2], layout["cup_c_xy"], layout["xy"][2]],
                 start=states[0],
                 body_start=body,
-                table_z=layout["table_z"],
-                configure_scene=configure,
+                terminate_on_success=False,
             )
             try:
                 args.output.mkdir(parents=True, exist_ok=False)

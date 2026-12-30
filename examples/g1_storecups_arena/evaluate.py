@@ -11,8 +11,10 @@ import traceback
 
 import numpy as np
 
+from .environment import reset_and_refresh
+from .episode0 import layouts, profile
 from .fetch_robot import ROBOT
-from .task import CAMERAS, JOINTS, PROMPT, START, layout, to_policy, to_robot
+from .task import CAMERAS, JOINTS, PROMPT, to_policy, to_robot
 
 
 def camera_rgb(
@@ -39,7 +41,29 @@ def observation(env: Any, ids: list[int], rgb_transform: Callable[[str, np.ndarr
     return {"state": to_policy(q), "image": images, "prompt": PROMPT}
 
 
-def rollout(args: argparse.Namespace, env: Any) -> None:
+def load_plan(path: Path | None, seed: int | None, episodes: int | None) -> dict:
+    if path is None:
+        return layouts.make_plan(
+            layouts.DEFAULT_LAYOUT, 42 if seed is None else seed, 1 if episodes is None else episodes
+        )
+    plan = json.loads(path.read_text())
+    layouts.validate_plan(plan)
+    rows = plan["episodes"]
+    if seed is not None and rows[0]["seed"] != seed:
+        raise ValueError("Layout manifest starts at a different seed")
+    if episodes is not None and len(rows) != episodes:
+        raise ValueError("Layout manifest contains a different number of episodes")
+    return plan
+
+
+def measured_start_xy(scene: Any, expected: list) -> list:
+    xy = np.stack([scene[name].data.root_link_pose_w.torch[0, :2].cpu().numpy() for name in layouts.OBJECTS])
+    if not np.allclose(xy, expected, rtol=0, atol=1e-6):
+        raise RuntimeError(f"Reset positions {xy.tolist()} do not match layout {expected} in {layouts.OBJECTS} order")
+    return xy.tolist()
+
+
+def rollout(args: argparse.Namespace, env: Any, plan: dict) -> None:
     import torch
     from PIL import Image
 
@@ -52,17 +76,19 @@ def rollout(args: argparse.Namespace, env: Any) -> None:
 
         policy = WebsocketClientPolicy(host=args.host, port=args.port)
     results = []
-    for seed in range(args.seed, args.seed + args.episodes):
-        env.unwrapped.storecups_seed = seed
-        env.reset(seed=seed)
+    start = np.asarray(profile.START_STATE, dtype=np.float32)
+    for episode in plan["episodes"]:
+        seed = episode["seed"]
+        reset_and_refresh(env, ids, start, seed)
+        start_xy = measured_start_xy(env.unwrapped.scene, episode["start_xy"])
         steps = 0
         done = False
         while not done:
-            obs = observation(env, ids)
+            obs = observation(env, ids, rgb_transform=profile.transform_rgb)
             if steps == 0:
                 for name, rgb in obs["image"].items():
                     Image.fromarray(rgb).save(args.output / f"seed-{seed}-{name}.png")
-            actions = START[None, :] if args.smoke else np.asarray(policy.infer(obs)["actions"])
+            actions = start[None, :] if args.smoke else np.asarray(policy.infer(obs)["actions"])
             if actions.ndim != 2 or actions.shape[1] != 16 or not len(actions) or not np.isfinite(actions).all():
                 raise ValueError(f"Expected a finite [horizon, 16] action chunk, got {actions.shape}")
             for action in actions[: args.replan]:
@@ -73,11 +99,13 @@ def rollout(args: argparse.Namespace, env: Any) -> None:
                 done = success or bool(truncated.item())
                 if done:
                     break
-        result = {"seed": seed, "success": success, "steps": steps, "start_xy": layout(seed).tolist()}
+        result = {"seed": seed, "success": success, "steps": steps, "start_xy": start_xy}
         results.append(result)
         print(json.dumps(result), flush=True)
         summary = {
             "mode": "hold" if args.smoke else "policy",
+            "scene": layouts.SCENE,
+            "object_order": list(layouts.OBJECTS),
             "episodes": results,
             "success_rate": sum(r["success"] for r in results) / len(results),
         }
@@ -90,8 +118,9 @@ def main() -> None:
     parser.add_argument("--smoke", action="store_true", help="Hold the initial target without a policy server")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
-    parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--episodes", type=int, default=1)
+    parser.add_argument("--layouts", type=Path, help="Pre-generated paired episode layout manifest")
+    parser.add_argument("--seed", type=int, help="Initial scene seed (default 42 without a manifest)")
+    parser.add_argument("--episodes", type=int, help="Number of episodes (default 1 without a manifest)")
     parser.add_argument("--seconds", type=float, help="Episode timeout (default 2 for smoke, 60 for policy)")
     parser.add_argument("--replan", type=int, default=5, help="Execute at most this many 30 Hz actions per query")
     parser.add_argument("--device", default="cuda:0")
@@ -99,8 +128,10 @@ def main() -> None:
     args = parser.parse_args()
     if args.seconds is None:
         args.seconds = 2 if args.smoke else 60
-    if min(args.replan, args.episodes, args.seconds) <= 0 or not np.isfinite(args.seconds) or args.seed < 0:
-        parser.error("episodes, seconds and replan must be positive and seed nonnegative")
+    if args.replan < 1 or not np.isfinite(args.seconds) or args.seconds <= 0:
+        parser.error("seconds and replan must be positive")
+    plan = load_plan(args.layouts, args.seed, args.episodes)
+    positions = {row["seed"]: row["start_xy"] for row in plan["episodes"]}
     from isaaclab.app import AppLauncher
 
     launcher = AppLauncher(headless=True, enable_cameras=True, device=args.device)
@@ -108,10 +139,17 @@ def main() -> None:
         from .environment import build_env
 
         with TemporaryDirectory(prefix="storecups-") as generated:
-            env = build_env(args.robot, Path(generated), args.seed, args.device, args.seconds)
+            env = build_env(
+                args.robot,
+                Path(generated),
+                plan["episodes"][0]["seed"],
+                args.device,
+                args.seconds,
+                layout_for_seed=positions.__getitem__,
+            )
             try:
                 args.output.mkdir(parents=True, exist_ok=False)
-                rollout(args, env)
+                rollout(args, env, plan)
             finally:
                 env.close()
     except BaseException:

@@ -5,10 +5,13 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import json
+import math
 import os
 import subprocess
 import sys
 from contextlib import contextmanager
+from copy import deepcopy
 from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory, mkdtemp
@@ -17,6 +20,7 @@ from typing import Any, Iterator
 import jsonschema
 import yaml
 
+from examples.g1_storecups_arena.episode0.layouts import DEFAULT_LAYOUT, make_plan
 from examples.g1_storecups_arena.fetch_robot import ROBOT
 from scripts.g1_storecups.workflow_bench import STORECUPS_EVALUATOR, run_bench
 from scripts.g1_storecups.workflow_report import write_report
@@ -45,6 +49,7 @@ def fields(properties: dict, *, optional: tuple[str, ...] = ()) -> dict:
     }
 
 
+XY_RANGE = {"type": "array", "items": {"type": "number", "minimum": 0}, "minItems": 2, "maxItems": 2}
 BENCH_SCHEMA = fields(
     {
         "name": TEXT,
@@ -58,10 +63,14 @@ BENCH_SCHEMA = fields(
         "port": {"type": "integer", "minimum": 1, "maximum": 65535},
         "seed": NATURAL,
         "episodes": POSITIVE,
+        "layout": fields(
+            {"mode": {"enum": ["fixed", "random"]}, "cup_xy_range_m": XY_RANGE, "rack_xy_range_m": XY_RANGE},
+            optional=("cup_xy_range_m", "rack_xy_range_m"),
+        ),
         "seconds": POSITIVE,
         "replan": {"type": "integer", "minimum": 1, "maximum": 50},
     },
-    optional=("gpu", "policy_gpu"),
+    optional=("gpu", "policy_gpu", "layout"),
 )
 
 
@@ -109,7 +118,13 @@ def load_bench_yaml(path: Path, schema: dict) -> dict[str, Any]:
     error = next(Validator(schema).iter_errors(config), None)
     if error:
         raise ValueError(f"{path}: {error.json_path}: {error.message}")
-    robot = Path(config["bench"]["robot"]).resolve()
+    bench = config["bench"]
+    if bench["evaluator"] == STORECUPS_EVALUATOR:
+        layout = {**deepcopy(DEFAULT_LAYOUT), **bench.get("layout", {})}
+        if not all(math.isfinite(v) for key in ("cup_xy_range_m", "rack_xy_range_m") for v in layout[key]):
+            raise ValueError("bench.layout ranges must be finite")
+        bench["layout"] = layout
+    robot = Path(bench["robot"]).resolve()
     if not robot.is_relative_to(ROOT):
         raise ValueError("bench.robot must be accessible inside the repository mount")
     if config["bench"]["evaluator"] == STORECUPS_EVALUATOR and (
@@ -210,10 +225,16 @@ def ensure_robot(robot: Path) -> None:
 
 
 def create_run(config: dict) -> Path:
+    bench = config["bench"]
+    plan = None
+    if bench["evaluator"] == STORECUPS_EVALUATOR:
+        plan = make_plan(bench.get("layout", DEFAULT_LAYOUT), bench["seed"], bench["episodes"])
     root = Path(config["output_root"]).resolve()
     root.mkdir(parents=True, exist_ok=True)
     run = Path(mkdtemp(dir=root, prefix=datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ-")))
     (run / "config.yaml").write_text(yaml.safe_dump(config, sort_keys=False, allow_unicode=True))
+    if plan is not None:
+        (run / "layouts.json").write_text(json.dumps(plan, indent=2, allow_nan=False) + "\n")
     return run
 
 
@@ -228,7 +249,14 @@ def execute(config: dict) -> Path:
     run_offline(config, data, python, env, run)
     step = config["training"]["total_steps"]
     print(f"Running closed-loop benchmark at step {step}", flush=True)
-    run_bench(config["bench"], python, env, run / f"run-{step}/checkpoints/{step}", run / f"bench/step-{step}")
+    run_bench(
+        config["bench"],
+        python,
+        env,
+        run / f"run-{step}/checkpoints/{step}",
+        run / f"bench/step-{step}",
+        layouts_path=run / "layouts.json",
+    )
     return write_report(config, run)
 
 

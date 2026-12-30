@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from copy import deepcopy
 import importlib
+import json
 from pathlib import Path
 
 import pytest
@@ -23,6 +24,7 @@ def test_only_inference_bundles_needed(replay, tmp_path: Path, monkeypatch) -> N
     python.touch()
     config["model"]["openpi_src"] = str(runtime)
     calls = []
+    manifests = []
     for entry in config["checkpoints"]:
         folder = tmp_path / entry["name"]
         for name in ("params/_METADATA", "assets/g1_dex1_storecups/norm_stats.json"):
@@ -33,7 +35,8 @@ def test_only_inference_bundles_needed(replay, tmp_path: Path, monkeypatch) -> N
     monkeypatch.setattr(replay, "ensure_robot", lambda path: None)
     monkeypatch.setattr(replay.subprocess, "run", lambda *args, **kwargs: None)
 
-    def bench(protocol, executable, env, checkpoint, out):
+    def bench(protocol, executable, env, checkpoint, out, *, layouts_path):
+        manifests.append((layouts_path, layouts_path.read_bytes()))
         assert executable == python
         calls.append((deepcopy(protocol), checkpoint, out.name))
 
@@ -41,6 +44,12 @@ def test_only_inference_bundles_needed(replay, tmp_path: Path, monkeypatch) -> N
     monkeypatch.setattr(replay, "write_replay_report", lambda cfg, run: run / "REPORT.md")
     result = replay.execute(config)
     assert [call[0] for call in calls] == [config["bench"]] * 2
+    assert manifests[0] == manifests[1]
+    assert manifests[0][0] == result.parent / "layouts.json"
+    plan = json.loads(manifests[0][1])
+    assert plan["object_order"] == ["cup_a", "cup_b", "cup_c", "rack"]
+    assert len(plan["episodes"]) == config["bench"]["episodes"]
+    assert plan["episodes"][0]["start_xy"] != plan["episodes"][1]["start_xy"]
     assert [call[1] for call in calls] == [Path(entry["path"]) for entry in config["checkpoints"]]
     assert [call[2] for call in calls] == ["checkpoint-1", "checkpoint-2"]
     assert yaml.safe_load((result.parent / "config.yaml").read_text()) == config

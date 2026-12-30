@@ -55,6 +55,7 @@ def test_bench_lifecycle(
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
     bench = _config(port)
+    bench["layout"] = {"mode": "fixed"}
     if inherit:
         del bench["gpu"], bench["policy_gpu"]
         monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "2,0")
@@ -83,6 +84,10 @@ assert args[args.index('--replan') + 1] == '4'
 assert args[args.index('--robot') + 1] == 'robot.usd'
 out = pathlib.Path(next(v.removesuffix(':/results') for v in args if v.endswith(':/results'))) / 'rollout'
 out.mkdir()
+assert args[args.index('--layouts') + 1] == '/results/layouts.json'
+layouts = json.loads((out.parent / 'layouts.json').read_text())
+assert layouts['layout']['mode'] == 'fixed'
+assert layouts['episodes'][0]['start_xy'] == layouts['episodes'][1]['start_xy']
 seed = int(args[args.index('--seed') + 1])
 count = int(args[args.index('--episodes') + 1])
 """
