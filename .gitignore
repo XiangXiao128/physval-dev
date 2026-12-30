@@ -1,0 +1,29 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.coverage
+.pytest_cache/
+.ruff_cache/
+.venv/
+build/
+dist/
+
+# Local datasets, model weights, simulator assets and run outputs.
+artifacts/
+checkpoints/
+datasets/
+outputs/
+results/
+videos/
+*.hdf5
+*.h5
+*.parquet
+
+# Local runtime state.
+.env
+*.log
+.codegraph/
+.mypy_cache/
+
+# Claude Code agent worktrees (nested git worktrees; they would mark the benchmark worktree dirty).
+.claude/worktrees/

@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# Run from the repository root. Relative paths are resolved against that directory.
+output_root: outputs/g1_storecups-replay
+model:
+  openpi_src: artifacts/openpi-src
+
+# Point each path at its per-step Orbax directory containing params/ and assets/.
+# The first entry is the baseline. Keep one entry for a single-policy assessment.
+checkpoints:
+  - name: step-300
+    path: outputs/g1_storecups/run-300/checkpoints/300
+  - name: step-10000
+    path: outputs/g1_storecups/run-10000/checkpoints/10000
+
+bench:
+  name: g1_dex1_storecups
+  evaluator: examples.g1_storecups_arena.evaluate
+  control_hz: 30
+  image: isaaclab_arena:storecups-01700575
+  robot: artifacts/storecups-arena/robot/g1_29dof_with_dex1_base_fix1.usd
+  launcher: auto
+  # gpu and policy_gpu optionally override the first visible GPU for evaluation.
+  port: 8310
+  seed: 42
+  episodes: 20
+  seconds: 60
+  replan: 5

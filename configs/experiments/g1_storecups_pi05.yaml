@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: Apache-2.0
+# Paths are relative to the repository root. Each invocation creates a new run here.
+output_root: outputs/g1_storecups-workflow
+
+dataset:
+  source: artifacts/unitree/G1_Dex1_StoreCups
+  prepared: artifacts/unitree/storecups-prepared
+  split_seed: 42
+  validation_episodes: 100
+  # Used to obtain a missing local snapshot. Omit download for a local-only dataset.
+  download:
+    repo_id: unitreerobotics/G1_Dex1_StoreCups
+    revision: 164f5260bf1a3c8885fc21304d6162beb98822f8
+
+model:
+  base_checkpoint: artifacts/openpi/pi05_base
+  download_uri: gs://openpi-assets/checkpoints/pi05_base
+  openpi_src: artifacts/openpi-src
+
+training:
+  # Use all visible GPUs from the first update. Omit gpus to select one.
+  gpus: all
+  total_steps: 10000
+  batch_size: 8
+  seed: 42
+  workers: 2
+  runtime: auto
+  save_every: 500
+
+offline:
+  seed: 723
+  batch_size: 8
+
+bench:
+  name: g1_dex1_storecups
+  evaluator: examples.g1_storecups_arena.evaluate
+  control_hz: 30
+  image: isaaclab_arena:storecups-01700575
+  robot: artifacts/storecups-arena/robot/g1_29dof_with_dex1_base_fix1.usd
+  launcher: auto
+  # gpu and policy_gpu optionally override the first visible GPU for evaluation.
+  port: 8310
+  seed: 42
+  episodes: 20
+  seconds: 60
+  replan: 5

@@ -1,0 +1,30 @@
+[project]
+name = "g1-storecups"
+version = "0.1.0.dev0"
+description = "Fine-tuning and closed-loop evaluation of StoreCups policies for Unitree G1 with Dex1 grippers"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+license = { file = "LICENSE" }
+dependencies = [
+  "jsonschema>=4.23,<5",
+  "PyYAML>=6.0,<7",
+]
+
+[dependency-groups]
+dev = [
+  "black>=24.10",
+  "numpy>=1.26,<3",
+  "pytest>=8.3",
+]
+
+[tool.uv]
+package = false
+
+[tool.black]
+line-length = 120
+target-version = ["py312"]
+
+[tool.pytest.ini_options]
+addopts = "-ra --strict-markers"
+testpaths = ["tests/unit", "tests/contract"]
+pythonpath = ["."]
