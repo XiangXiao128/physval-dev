@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Build one StoreCups PhysX environment after launching the Arena 0.4 simulation app."""
 
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -13,7 +14,20 @@ OBJECTS = ("cup_a", "cup_b", "rack")
 TIPS = tuple(f"{side}_hand_Link{i}_3" for side in ("left", "right") for i in (1, 2))
 
 
-def build_env(robot_path: Path, generated: Path, seed: int, device: str, seconds: float) -> Any:
+def build_env(
+    robot_path: Path,
+    generated: Path,
+    seed: int,
+    device: str,
+    seconds: float,
+    *,
+    props_builder: Callable[[Path], tuple[Path, Path]] | None = None,
+    layout_for_seed: Callable[[int], Any] | None = None,
+    start: Sequence[float] | None = None,
+    body_start: Mapping[str, float] | None = None,
+    table_z: float | None = None,
+    configure_scene: Callable[[Any], Any] | None = None,
+) -> Any:
     import isaaclab.envs.mdp as mdp
     import isaaclab.sim as sim
     import torch
@@ -31,13 +45,18 @@ def build_env(robot_path: Path, generated: Path, seed: int, device: str, seconds
 
     if robot_path.name != ROBOT or not robot_path.is_file():
         raise FileNotFoundError(f"Expected the official {ROBOT} in {robot_path.parent}")
-    cup, rack = build_props(generated.resolve())
+    layout_for_seed = layout if layout_for_seed is None else layout_for_seed
+    props_builder = build_props if props_builder is None else props_builder
+    table_z = TABLE_Z if table_z is None else table_z
+    start = START if start is None else start
+    body_start = BODY_START if body_start is None else body_start
+    cup, rack = props_builder(generated.resolve())
     namespace = "{ENV_REGEX_NS}"
-    defaults = BODY_START | dict(zip(JOINTS, map(float, to_robot(START)), strict=True))
+    defaults = dict(body_start) | dict(zip(JOINTS, map(float, to_robot(start)), strict=True))
 
     def reset_layout(env: Any, env_ids: Any) -> None:
         mdp.reset_scene_to_default(env, env_ids, reset_joint_targets=True)
-        coords = layout(getattr(env, "storecups_seed", seed))
+        coords = layout_for_seed(getattr(env, "storecups_seed", seed))
         for name, xy in zip(OBJECTS, coords, strict=True):
             obj = env.scene[name]
             pose = obj.data.default_root_pose.torch.clone()
@@ -93,7 +112,7 @@ def build_env(robot_path: Path, generated: Path, seed: int, device: str, seconds
                 collision_props=sim.CollisionPropertiesCfg(),
                 visual_material=sim.PreviewSurfaceCfg(diffuse_color=(0.74, 0.68, 0.56)),
             ),
-            init_state=AssetBaseCfg.InitialStateCfg(pos=(0.57, 0, TABLE_Z - 0.0225)),
+            init_state=AssetBaseCfg.InitialStateCfg(pos=(0.57, 0, table_z - 0.0225)),
         )
         cfg.scene.light = AssetBaseCfg(prim_path="/World/Light", spawn=sim.DomeLightCfg(intensity=2300))
         cfg.scene.floor = AssetBaseCfg(
@@ -105,14 +124,14 @@ def build_env(robot_path: Path, generated: Path, seed: int, device: str, seconds
             ),
             init_state=AssetBaseCfg.InitialStateCfg(pos=(0, 0, -0.02)),
         )
-        for name, xy in zip(OBJECTS, layout(seed), strict=True):
+        for name, xy in zip(OBJECTS, layout_for_seed(seed), strict=True):
             setattr(
                 cfg.scene,
                 name,
                 RigidObjectCfg(
                     prim_path=f"{namespace}/{name}",
                     spawn=sim.UsdFileCfg(usd_path=str(rack if name == "rack" else cup)),
-                    init_state=RigidObjectCfg.InitialStateCfg(pos=(*xy, TABLE_Z + 0.001)),
+                    init_state=RigidObjectCfg.InitialStateCfg(pos=(*xy, table_z + 0.001)),
                 ),
             )
 
@@ -159,7 +178,7 @@ def build_env(robot_path: Path, generated: Path, seed: int, device: str, seconds
                 ("time_out", TerminationTermCfg, TerminationTermCfg(func=mdp.time_out, time_out=True)),
             ],
         )()
-        return cfg
+        return cfg if configure_scene is None else configure_scene(cfg)
 
     arena = IsaacLabArenaEnvironment(name="unitree_g1_dex1_storecups", scene=Scene(), env_cfg_callback=configure)
     builder = ArenaEnvBuilder(

@@ -49,7 +49,9 @@ def _local_devices(gpu: int | str) -> list[Path]:
     raise ValueError(f"Cannot find the NVIDIA PCI device for simulator GPU {gpu}")
 
 
-def _docker_command(bench: dict[str, Any], mount: Path, name: str) -> list[str]:
+def _docker_command(
+    bench: dict[str, Any], mount: Path, name: str, evaluator_args: list[str] | None = None
+) -> list[str]:
     mode = bench["launcher"]
     if mode not in ("auto", "docker", "local_driver"):
         raise ValueError(f"Unknown Arena launcher: {mode}")
@@ -121,9 +123,10 @@ def _docker_command(bench: dict[str, Any], mount: Path, name: str) -> list[str]:
         "--output",
         "/results/rollout",
     ]
-    for key in ("port", "seed", "episodes", "seconds", "replan"):
+    keys = ("port", "seed", "episodes", "seconds", "replan") if evaluator_args is None else ("port", "seed")
+    for key in keys:
         args += [f"--{key}", str(bench[key])]
-    return args
+    return args + (evaluator_args or [])
 
 
 def _wait_for_policy(process: subprocess.Popen, port: int, log: Path, timeout: float = 600) -> None:
@@ -155,7 +158,15 @@ def _stop(process: subprocess.Popen) -> None:
             process.wait()
 
 
-def run_bench(bench: dict, python: Path, env: dict[str, str], checkpoint: Path, output: Path) -> None:
+def run_bench(
+    bench: dict,
+    python: Path,
+    env: dict[str, str],
+    checkpoint: Path,
+    output: Path,
+    *,
+    evaluator_args: list[str] | None = None,
+) -> None:
     """Start a private policy server and publish a completed rollout directory atomically."""
     if output.exists():
         raise FileExistsError(output)
@@ -176,7 +187,7 @@ def run_bench(bench: dict, python: Path, env: dict[str, str], checkpoint: Path, 
         except (BlockingIOError, OSError) as exc:
             raise RuntimeError(f"Policy port {port} is unavailable: {exc}") from exc
         mount = Path(staging).resolve()
-        command = _docker_command(bench, mount, name)
+        command = _docker_command(bench, mount, name, evaluator_args)
         with policy_log.open("w") as logger, sim_log.open("w") as sim_logger:
             server = subprocess.Popen(
                 [str(python), "-u", "-m", "examples.g1_storecups_arena.serve", str(checkpoint), "--port", str(port)],

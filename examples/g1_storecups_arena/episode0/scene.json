@@ -1,0 +1,7 @@
+{
+  "material": "lowdrag",
+  "hand_gain": 12,
+  "mass": 0,
+  "patch_mm": 2,
+  "controller": "identified_pd"
+}

@@ -1,0 +1,34 @@
+{
+  "episode": 0,
+  "xy": [
+    [
+      0.3604397464476338,
+      0.3835552538735548
+    ],
+    [
+      0.5451607562455097,
+      0.33010268153086736
+    ],
+    [
+      0.5682482877506846,
+      -0.0962179127131752
+    ]
+  ],
+  "cup_c_xy": [
+    0.43406237786990953,
+    -0.28587095353121506
+  ],
+  "rack_yaw_deg": -24.434894412608873,
+  "table_z": 0.8011950059066043,
+  "geometry_source": "Head stereo outlines, wrist wire-foot landmarks and episode 0 measured finger closures (frames 68\u201375).",
+  "coordinate_frame": "benchmark world, fixed pelvis z=.76 m",
+  "table_xy": [
+    0.6857014684038755,
+    0.04350751839944513
+  ],
+  "table_size_xy": [
+    0.9274397390651618,
+    1.2541007283096999
+  ],
+  "table_yaw_deg": -0.7850293986744027
+}

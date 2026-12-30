@@ -2,6 +2,7 @@
 """Evaluate the G1 StoreCups checkpoint through OpenPI WebSocket, or run a hold-position smoke episode."""
 
 import argparse
+from collections.abc import Callable
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -14,15 +15,22 @@ from .fetch_robot import ROBOT
 from .task import CAMERAS, JOINTS, PROMPT, START, layout, to_policy, to_robot
 
 
-def observation(env: Any, ids: list[int]) -> dict:
+def camera_rgb(
+    scene: Any, name: str, rgb_transform: Callable[[str, np.ndarray], np.ndarray] | None = None
+) -> np.ndarray:
+    rgb = scene[name].data.output["rgb"].torch[0, :, :, :3].cpu().numpy()
+    if rgb.shape != (480, 640, 3) or rgb.dtype != np.uint8:
+        raise ValueError(f"{name}: unexpected image {rgb.shape} {rgb.dtype}")
+    return rgb if rgb_transform is None else rgb_transform(name, rgb)
+
+
+def observation(env: Any, ids: list[int], rgb_transform: Callable[[str, np.ndarray], np.ndarray] | None = None) -> dict:
     from PIL import Image
 
     scene = env.unwrapped.scene
     images = {}
     for name in CAMERAS:
-        rgb = scene[name].data.output["rgb"].torch[0, :, :, :3].cpu().numpy()
-        if rgb.shape != (480, 640, 3) or rgb.dtype != np.uint8:
-            raise ValueError(f"{name}: unexpected image {rgb.shape} {rgb.dtype}")
+        rgb = camera_rgb(scene, name, rgb_transform)
         image = Image.fromarray(rgb).resize((224, 168), Image.Resampling.BILINEAR)
         padded = Image.new("RGB", (224, 224))
         padded.paste(image, (0, 28))
