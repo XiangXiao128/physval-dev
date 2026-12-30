@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Original hollow tapered paper cup and wire holder, in metres. No external prop assets."""
+"""Episode-0 cup dimensions and measured wire centerlines, in metres."""
 
-import math
 from pathlib import Path
 
+from examples.g1_storecups_arena.props import build_props as build_cup_and_rack
+
 CUP_HEIGHT = 0.072824880
-RACK_FLOOR = 0.008
 WIRE_RADIUS = 0.00273316
 # Each loop starts at the +X foot and ends at the -X foot, in rack-local metres.
 WIRE_CENTERLINES = {
@@ -67,69 +67,12 @@ WIRE_CENTERLINES = {
 
 
 def build_props(directory: Path) -> tuple[Path, Path]:
-    from pxr import Gf, Usd, UsdGeom, UsdPhysics
-
-    def make_stage(name: str, mass: float) -> tuple:
-        stage = Usd.Stage.CreateNew(str(directory / f"{name}.usda"))
-        UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.z)
-        UsdGeom.SetStageMetersPerUnit(stage, 1.0)
-        root = UsdGeom.Xform.Define(stage, "/Prop").GetPrim()
-        stage.SetDefaultPrim(root)
-        UsdPhysics.RigidBodyAPI.Apply(root)
-        UsdPhysics.MassAPI.Apply(root).CreateMassAttr(mass)
-        return stage, root
-
-    def finish_shape(shape: object, color: tuple) -> None:
-        shape.CreateDisplayColorAttr([color])
-        prim = shape.GetPrim()
-        UsdPhysics.CollisionAPI.Apply(prim)
-        # Conservative contact margin for the millimetre-scale nesting clearance.
-        from pxr import Sdf
-
-        prim.AddAppliedSchema("PhysxCollisionAPI")
-        prim.CreateAttribute("physxCollision:contactOffset", Sdf.ValueTypeNames.Float).Set(0.001)
-        prim.CreateAttribute("physxCollision:restOffset", Sdf.ValueTypeNames.Float).Set(0.0)
-
-    def disk(stage: object, name: str, radius: float, height: float, xyz: tuple, color: tuple) -> UsdGeom.Cylinder:
-        shape = UsdGeom.Cylinder.Define(stage, f"/Prop/{name}")
-        shape.CreateAxisAttr("Z")
-        shape.CreateRadiusAttr(radius)
-        shape.CreateHeightAttr(height)
-        shape.AddTranslateOp().Set(xyz)
-        finish_shape(shape, color)
-        return shape
-
-    brown, wire, paper = (0.31, 0.16, 0.08), (0.09, 0.08, 0.07), (0.85, 0.66, 0.40)
-    directory.mkdir(parents=True, exist_ok=True)
-    cup, _ = make_stage("cup", 0.009)
-    disk(cup, "Bottom", 0.033718520, 0.002, (0, 0, 0.001), paper)
-    for index in range(24):
-        points = []
-        for z, radius in [(0, 0.033718520), (CUP_HEIGHT, 0.041559118)]:
-            for r in (radius - 0.0018, radius):
-                for i in (index, index + 1):
-                    angle = i * math.tau / 24
-                    points.append(Gf.Vec3f(r * math.cos(angle), r * math.sin(angle), z))
-        mesh = UsdGeom.Mesh.Define(cup, f"/Prop/Wall_{index}")
-        mesh.CreatePointsAttr(points)
-        mesh.CreateFaceVertexCountsAttr([4] * 6)
-        mesh.CreateFaceVertexIndicesAttr([0, 1, 3, 2, 4, 6, 7, 5, 0, 4, 5, 1, 2, 3, 7, 6, 0, 2, 6, 4, 1, 5, 7, 3])
-        mesh.CreateSubdivisionSchemeAttr("none")
-        finish_shape(mesh, paper)
-        liner = (0.95, 0.92, 0.84)
-        mesh.CreateDisplayColorPrimvar(UsdGeom.Tokens.uniform).Set([paper, liner, liner, paper, paper, paper])
-        UsdPhysics.MeshCollisionAPI.Apply(mesh.GetPrim()).CreateApproximationAttr("convexHull")
-    cup.GetRootLayer().Save()
-    rack, _ = make_stage("rack", 0.22)
-    disk(rack, "Foot", 0.056322741, RACK_FLOOR, (0, 0, RACK_FLOOR / 2), brown)
-    for side, points in WIRE_CENTERLINES.items():
-        path = [Gf.Vec3d(*point) for point in points]
-        for index, (start, end) in enumerate(zip(path[:-1], path[1:], strict=True)):
-            direction = end - start
-            shape = disk(
-                rack, f"Wire_{side + 1}_{index}", WIRE_RADIUS, direction.GetLength(), tuple((start + end) / 2), wire
-            )
-            rotation = Gf.Rotation(Gf.Vec3d(0, 0, 1), direction.GetNormalized())
-            shape.AddOrientOp(UsdGeom.XformOp.PrecisionDouble).Set(rotation.GetQuat())
-    rack.GetRootLayer().Save()
-    return directory / "cup.usda", directory / "rack.usda"
+    return build_cup_and_rack(
+        directory,
+        cup_height=CUP_HEIGHT,
+        bottom_radius=0.033718520,
+        rim_radius=0.041559118,
+        rack_radius=0.056322741,
+        wire_radius=WIRE_RADIUS,
+        wire_centerlines=WIRE_CENTERLINES,
+    )

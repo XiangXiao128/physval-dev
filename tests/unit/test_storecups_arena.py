@@ -53,3 +53,26 @@ def test_only_released_upright_nested_cups_count() -> None:
         assert not task.stable_stack(invalid, velocity, tips)
     velocity[1, 2] = 0.05
     assert not task.stable_stack(poses, velocity, tips)
+
+
+@pytest.mark.parametrize(
+    "calibrated, height, bottom_radius, wire_segments",
+    [(False, 0.085, 0.025, 20), (True, 0.072824880, 0.033718520, 48)],
+)
+def test_generated_prop_geometry(
+    tmp_path: Path, calibrated: bool, height: float, bottom_radius: float, wire_segments: int
+) -> None:
+    pytest.importorskip("pxr.Usd")
+    from pxr import Usd, UsdGeom
+
+    from examples.g1_storecups_arena import props
+    from examples.g1_storecups_arena.episode0 import calibrated_props
+
+    build = calibrated_props.build_props if calibrated else props.build_props
+    cup_path, rack_path = build(tmp_path)
+    cup = Usd.Stage.Open(str(cup_path))
+    assert UsdGeom.Cylinder(cup.GetPrimAtPath("/Prop/Bottom")).GetRadiusAttr().Get() == pytest.approx(bottom_radius)
+    wall = UsdGeom.Mesh(cup.GetPrimAtPath("/Prop/Wall_0"))
+    assert max(point[2] for point in wall.GetPointsAttr().Get()) == pytest.approx(height)
+    rack = Usd.Stage.Open(str(rack_path))
+    assert sum(p.GetName().startswith("Wire_") for p in rack.GetDefaultPrim().GetChildren()) == wire_segments
