@@ -37,8 +37,8 @@ The workflow fetches missing inputs using the YAML sources. Install the `hf` CLI
 Install the pinned upstream checkout using its lockfile. MuJoCo 2.3.7 is an ALOHA simulator dependency. Skip it for this Python 3.12 offline training environment.
 
 ```bash
-git clone https://github.com/Physical-Intelligence/openpi.git artifacts/openpi-src
-git -C artifacts/openpi-src checkout --detach 215abfb217dbac7d5f1273282331b9b1866c0479
+GIT_LFS_SKIP_SMUDGE=1 git clone https://github.com/Physical-Intelligence/openpi.git artifacts/openpi-src
+GIT_LFS_SKIP_SMUDGE=1 git -C artifacts/openpi-src checkout --detach 215abfb217dbac7d5f1273282331b9b1866c0479
 GIT_LFS_SKIP_SMUDGE=1 uv sync --project artifacts/openpi-src --python 3.12 \
   --frozen --no-dev --no-install-package mujoco
 ```
