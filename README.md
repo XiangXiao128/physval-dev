@@ -37,13 +37,13 @@ flowchart TD
     prepare -->|训练集| train["train.py：LoRA 微调"]
     base["原版 π0.5 基础权重"] --> train
     train --> ckpt["最终 checkpoint"]
-    prepare -->|验证集| offline["离线验证：flow loss、手臂和夹爪 MAE"]
+    prepare -->|验证集| offline["离线验证"]
     ckpt --> offline
     train --> zero["同次训练的 step 0"]
-    zero --> sim["可选闭环：同一组布局"]
+    zero --> sim["闭环评测"]
     base --> sim
     ckpt --> sim
-    layout["bench 配置 → 逐种子布局 layouts.json"] --> sim
+    layout["仿真环境布局<br/>layouts.json"] --> sim
     train -->|逐步训练日志| report["workflow 报告：REPORT.md 和 REPORT.html"]
     offline -->|留出集指标| report
     sim -->|逐场景结果与成功率| report
