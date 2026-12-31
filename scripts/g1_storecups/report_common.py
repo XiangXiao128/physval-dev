@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Validate StoreCups rollouts and render the shared closed-loop tables."""
 
-from html import escape
 import json
 import math
 import re
@@ -168,26 +167,24 @@ def _write_report_file(path: Path, content: str) -> None:
         Path(tmp.name).replace(path)
 
 
-def publish_report(run: Path, lines: list[str], *, html_title: str | None = None, video: str | None = None) -> Path:
-    markdown = "\n".join(lines) + "\n"
-    if html_title:
-        from markdown_it import MarkdownIt
+def publish_report(run: Path, lines: list[str]) -> Path:
+    from markdown_it import MarkdownIt
 
-        body = MarkdownIt("commonmark", {"html": False}).enable("table").render(markdown)
-        player = f'<video controls preload="metadata" src="{escape(video, quote=True)}"></video>' if video else ""
-        html = f"""<!doctype html>
+    markdown = "\n".join(lines) + "\n"
+    body = MarkdownIt("commonmark", {"html": False}).enable("table").render(markdown)
+    html = f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{escape(html_title)}</title>
+<title>策略评估报告</title>
 <style>
 body {{ font: 1rem/1.65 system-ui, sans-serif; color: #172329; margin: auto; max-width: 78rem; padding: 1.5rem; }}
 table {{ display: block; overflow-x: auto; border-collapse: collapse; margin: 1rem 0; }}
 th, td {{ border: 1px solid #becbd0; padding: .4rem .7rem; }} th {{ background: #eff4f5; }}
-video {{ width: 100%; max-width: 1288px; }} a {{ color: #075985; }} code {{ overflow-wrap: anywhere; }}
+img {{ max-width: 100%; height: auto; }} pre {{ overflow-x: auto; }} a {{ color: #075985; }} code {{ overflow-wrap: anywhere; }}
 </style></head><body><main>
-{body}{player}
+{body}
 </main></body></html>
 """
-        _write_report_file(run / "REPORT.html", html)
+    _write_report_file(run / "REPORT.html", html)
     report = run / "REPORT.md"
     _write_report_file(report, markdown)
     return report

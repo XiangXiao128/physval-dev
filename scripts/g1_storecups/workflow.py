@@ -275,7 +275,7 @@ def run_config_cli(
         report = run(load(path))
     except (RuntimeError, ValueError, OSError, subprocess.CalledProcessError, yaml.YAMLError) as exc:
         parser.exit(1, f"{name} failed: {exc}\n")
-    print(f"Evaluation report: {report}", flush=True)
+    print(f"Evaluation reports:\n{report}\n{report.with_suffix('.html')}", flush=True)
 
 
 def main() -> None:

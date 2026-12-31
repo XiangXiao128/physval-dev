@@ -54,6 +54,7 @@ def experiment(tmp_path: Path) -> tuple[dict, Path]:
 def test_reports_final_checkpoint_on_all_training_devices(experiment: tuple[dict, Path]) -> None:
     config, root = experiment
     contents = report.write_report(config, root).read_text()
+    html = (root / "REPORT.html").read_text()
     for fragment in (
         "1/2",
         "50.0%",
@@ -67,10 +68,11 @@ def test_reports_final_checkpoint_on_all_training_devices(experiment: tuple[dict
         "run-4/run.json",
         "data/demo",
     ):
-        assert fragment in contents
+        assert fragment in contents and fragment in html
     assert "0.0312" in contents
     assert "(run-4/steps.jsonl)" in contents
     (image,) = re.findall(r"!\[[^\]]*\]\(([^)]+)\)", contents)
+    assert f'src="{image}"' in html and html.count("<table>") == 3
     assert (root / image).stat().st_size > 0
     assert "comparison.json" not in contents
     assert "TensorBoard" not in contents
@@ -92,6 +94,8 @@ def test_tensorboard_report_command_handles_custom_paths(experiment: tuple[dict,
         "--port",
         "6006",
     ]
+    html = (run / "REPORT.html").read_text()
+    assert 'href="http://127.0.0.1:6006/"' in html and "--logdir" in html
     assert "[打开 TensorBoard](http://127.0.0.1:6006/)" in text
 
 

@@ -25,9 +25,9 @@ physval-dev/
 
 | 入口 | 输入 | 输出 |
 |---|---|---|
-| [workflow.py](scripts/g1_storecups/workflow.py) · 从示范开始训练 | [训练 YAML](configs/experiments/g1_storecups_pi05.yaml) 指定 StoreCups 数据集、`pi05_base`、训练参数和仿真 bench | 最终 checkpoint、训练 loss 曲线、留出集指标、逐回合闭环结果，以及汇总这些结果的 `REPORT.md` |
+| [workflow.py](scripts/g1_storecups/workflow.py) · 从示范开始训练 | [训练 YAML](configs/experiments/g1_storecups_pi05.yaml) 指定 StoreCups 数据集、`pi05_base`、训练参数和仿真 bench | 最终 checkpoint、训练 loss 曲线、留出集指标、逐回合闭环结果，以及汇总这些结果的 `REPORT.md` 和 `REPORT.html` |
 | [replay.py](scripts/g1_storecups/replay.py) · 评测已有权重 | [回放 YAML](configs/experiments/g1_storecups_replay.yaml) 指定一份或两份 checkpoint 和仿真 bench | `layouts.json`、每份权重的 `results.json`、`REPORT.md` 和 `REPORT.html`；双权重报告另列同布局成功率差及逐场景对比 |
-| [replay_video.py](scripts/g1_storecups/replay_video.py) · 并排查看一个场景 | `--run` 指向已完成的双权重回放目录，原配置中的两份权重须可读取；`--seed` 选该次评测中的种子，`--output` 指定新目录 | `seed-<种子>-checkpoints.mp4` 并排显示两份策略的头部和双腕视角，`REPORT.md`、可播放视频的 `REPORT.html` 和原始 `comparison.json` 列出原评测与重录结果 |
+| [replay_video.py](scripts/g1_storecups/replay_video.py) · 并排查看一个场景 | `--run` 指向已完成的双权重回放目录，原配置中的两份权重须可读取；`--seed` 选该次评测中的种子，`--output` 指定新目录 | `seed-<种子>-checkpoints.mp4` 并排显示两份策略的头部和双腕视角，`comparison.json` 记录原评测与重录结果 |
 
 ## 从数据导入到评估报告
 
@@ -41,7 +41,7 @@ flowchart TD
     ckpt --> offline
     ckpt --> sim["闭环评测：观测 → 策略动作 → 新观测"]
     layout["bench 配置 → 逐种子布局 layouts.json"] --> sim
-    train -->|逐步训练日志| report["workflow 报告：REPORT.md"]
+    train -->|逐步训练日志| report["workflow 报告：REPORT.md 和 REPORT.html"]
     offline -->|留出集指标| report
     sim -->|逐场景结果与成功率| report
 ```
@@ -77,11 +77,11 @@ hf download --help
 uv run --frozen python -m scripts.g1_storecups.workflow --config configs/experiments/g1_storecups_pi05.yaml
 ```
 
-命令按完整示范划分训练集和验证集，训练后用最终权重完成离线验证和闭环评测。微调报告内嵌逐步训练 loss 曲线，链接原始日志，并列出留出集的 flow loss、手臂和夹爪 MAE。默认报告在 `outputs/g1_storecups-workflow/<运行编号>/REPORT.md`，最终权重在同一运行目录的 `run-10000/checkpoints/10000/`。默认每 500 步保存一次，并保留最新 checkpoint。若要自行生成两份可对比的权重，可分别用两个训练配置运行，例如将 `training.total_steps` 分别设为 300 和 10000，再使用各自运行目录下的最终权重。
+命令按完整示范划分训练集和验证集，训练后用最终权重完成离线验证和闭环评测。微调报告内嵌逐步训练 loss 曲线，链接原始日志，并列出留出集的 flow loss、手臂和夹爪 MAE。默认在 `outputs/g1_storecups-workflow/<运行编号>/` 同时生成 `REPORT.md` 和 `REPORT.html`，最终权重在同一运行目录的 `run-10000/checkpoints/10000/`。默认每 500 步保存一次，并保留最新 checkpoint。若要自行生成两份可对比的权重，可分别用两个训练配置运行，例如将 `training.total_steps` 分别设为 300 和 10000，再使用各自运行目录下的最终权重。
 
 ### 在 TensorBoard 查看实时训练指标
 
-默认训练配置启用 `training.tensorboard: true`。微调开始前，workflow 会打印本次运行专用的启动命令和查看地址，最终的 `REPORT.md` 也会在「TensorBoard」小节保存两者。要同时浏览多次运行，在训练机的仓库根目录另开终端运行以下命令，然后打开 `http://127.0.0.1:6006`，在 Scalars 中按运行编号选择曲线。
+默认训练配置启用 `training.tensorboard: true`。微调开始前，workflow 会打印本次运行专用的启动命令和查看地址，两种格式的报告也会在「TensorBoard」小节保存两者。要同时浏览多次运行，在训练机的仓库根目录另开终端运行以下命令，然后打开 `http://127.0.0.1:6006`，在 Scalars 中按运行编号选择曲线。
 
 ```bash
 artifacts/openpi-src/.venv/bin/tensorboard --logdir outputs/g1_storecups-workflow --host 127.0.0.1 --port 6006
@@ -111,7 +111,7 @@ uv run --frozen python -m scripts.g1_storecups.replay --config configs/experimen
 
 终端会打印 `REPORT.md` 和 `REPORT.html` 的路径。两份报告位于 `outputs/g1_storecups-replay/<运行编号>/`，包含相同的闭环汇总表和逐场景表。双权重对比还会给出成功率差（百分点）及各模型独自成功的场景数。[中文操作手册](scripts/g1_storecups/WORKFLOW.zh-CN.md) · [开发与单元测试](CONTRIBUTING.md)
 
-要并排查看某个种子的两个 checkpoint，用评测报告所在目录和一个新输出目录重新录制。生成的 MP4 左右顺序与 YAML 相同，每侧显示头部和双腕视角。指定的 `--output` 目录同时生成 `REPORT.md`、`REPORT.html` 和 `comparison.json`，分别列出两个 checkpoint 的原评测和重录结果。用浏览器打开 `REPORT.html` 即可播放，分享时请将同目录的 MP4 一并复制。
+要并排查看某个种子的两个 checkpoint，用评测报告所在目录和一个新输出目录重新录制。生成的 MP4 左右顺序与 YAML 相同，每侧显示头部和双腕视角。原评测和重录的结果分别保存在输出的 `comparison.json` 中。
 
 ```bash
 uv run --frozen python -m scripts.g1_storecups.replay_video \

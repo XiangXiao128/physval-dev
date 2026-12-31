@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Combine training history, held-out metrics and closed-loop evaluation in one Markdown report."""
+"""Combine training history, held-out metrics and closed-loop evaluation in Markdown and HTML reports."""
 
 import json
 from pathlib import Path
