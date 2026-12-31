@@ -58,6 +58,7 @@ def compose(output: Path) -> Path:
 
 def record(run: Path, seed: int, output: Path) -> Path:
     from examples.g1_storecups_arena.serve import inference_checkpoint
+    from .replay_report import write_video_report
     from .replay import load_config
     from .report_common import read_scene_plan, read_policy_results
     from .workflow_bench import STORECUPS_EVALUATOR, run_bench
@@ -116,6 +117,8 @@ def record(run: Path, seed: int, output: Path) -> Path:
         env=env,
         check=True,
     )
+    report = write_video_report(output, comparison)
+    print(report, report.with_suffix(".html"), sep="\n")
     return output / f"seed-{seed}-checkpoints.mp4"
 
 

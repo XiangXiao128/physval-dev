@@ -57,18 +57,25 @@ def test_paired_report_checks_and_explains_model_outcomes(experiment: tuple[dict
         "(config.yaml)",
     ):
         assert fragment in report
+    html = (run / "REPORT.html").read_text()
+    assert html.count("<table>") == 2
+    for fragment in ("旧|模型", "新`模型", "+33.3 个百分点", 'href="bench/checkpoint-2/results.json"'):
+        assert fragment in html
 
 
 def test_single_checkpoint_report(experiment: tuple[dict, Path]) -> None:
     from scripts.g1_storecups.replay_report import write_replay_report
 
     cfg, run = experiment
+    cfg["checkpoints"][0]["name"] = "<script>alert(1)</script>"
     cfg["checkpoints"].pop()
     (run / "bench/checkpoint-2/results.json").unlink()
     report = write_replay_report(cfg, run).read_text()
     assert "1/3" in report
     assert "| 42 | 成功（19 步） |" in report
     assert "个百分点" not in report
+    html = (run / "REPORT.html").read_text()
+    assert "&lt;script&gt;" in html and "<script>" not in html
 
 
 @pytest.mark.parametrize("defect", ["different_layout", "seed_order", "hold", "failed_early", "bad_rate", "partial"])
@@ -94,6 +101,7 @@ def test_invalid_results_do_not_publish_report(experiment: tuple[dict, Path], de
     with pytest.raises(ValueError):
         write_replay_report(cfg, run)
     assert not (run / "REPORT.md").exists()
+    assert not (run / "REPORT.html").exists()
 
 
 def configure_four_object_results(config: dict, run: Path, mode: str) -> dict:

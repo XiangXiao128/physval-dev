@@ -26,8 +26,8 @@ physval-dev/
 | 入口 | 输入 | 输出 |
 |---|---|---|
 | [workflow.py](scripts/g1_storecups/workflow.py) · 从示范开始训练 | [训练 YAML](configs/experiments/g1_storecups_pi05.yaml) 指定 StoreCups 数据集、`pi05_base`、训练参数和仿真 bench | 最终 checkpoint、训练 loss 曲线、留出集指标、逐回合闭环结果，以及汇总这些结果的 `REPORT.md` |
-| [replay.py](scripts/g1_storecups/replay.py) · 评测已有权重 | [回放 YAML](configs/experiments/g1_storecups_replay.yaml) 指定一份或两份 checkpoint 和仿真 bench | `layouts.json`、每份权重的 `results.json` 和 `REPORT.md`；双权重报告另列同布局成功率差及逐场景对比 |
-| [replay_video.py](scripts/g1_storecups/replay_video.py) · 并排查看一个场景 | `--run` 指向已完成的双权重回放目录，原配置中的两份权重须可读取；`--seed` 选该次评测中的种子，`--output` 指定新目录 | `seed-<种子>-checkpoints.mp4` 并排显示两份策略的头部和双腕视角，`comparison.json` 记录原评测与重录结果 |
+| [replay.py](scripts/g1_storecups/replay.py) · 评测已有权重 | [回放 YAML](configs/experiments/g1_storecups_replay.yaml) 指定一份或两份 checkpoint 和仿真 bench | `layouts.json`、每份权重的 `results.json`、`REPORT.md` 和 `REPORT.html`；双权重报告另列同布局成功率差及逐场景对比 |
+| [replay_video.py](scripts/g1_storecups/replay_video.py) · 并排查看一个场景 | `--run` 指向已完成的双权重回放目录，原配置中的两份权重须可读取；`--seed` 选该次评测中的种子，`--output` 指定新目录 | `seed-<种子>-checkpoints.mp4` 并排显示两份策略的头部和双腕视角，`REPORT.md`、可播放视频的 `REPORT.html` 和原始 `comparison.json` 列出原评测与重录结果 |
 
 ## 从数据导入到评估报告
 
@@ -109,9 +109,9 @@ uv run --frozen python -m scripts.g1_storecups.replay --config configs/experimen
 
 第一项是基线。两份权重共用示范 0 标定的三杯一架场景及运行目录里的 `layouts.json`。默认使用种子 42–61，各初始物体的 XY 独立扰动 ±2 cm，每回合最多 60 秒。把 `bench.layout.mode` 改为 `fixed` 即可固定到实拍初态；`cup_xy_range_m` 与 `rack_xy_range_m` 分别控制杯和架的扰动范围。[布局配置示例](examples/g1_storecups_arena/README.md#yaml-控制回合布局)
 
-终端会打印报告路径，默认是 `outputs/g1_storecups-replay/<运行编号>/REPORT.md`，闭环汇总表和逐场景表与微调报告相同。双权重对比还会给出成功率差（百分点）及各模型独自成功的场景数。[中文操作手册](scripts/g1_storecups/WORKFLOW.zh-CN.md) · [开发与单元测试](CONTRIBUTING.md)
+终端会打印 `REPORT.md` 和 `REPORT.html` 的路径。两份报告位于 `outputs/g1_storecups-replay/<运行编号>/`，包含相同的闭环汇总表和逐场景表。双权重对比还会给出成功率差（百分点）及各模型独自成功的场景数。[中文操作手册](scripts/g1_storecups/WORKFLOW.zh-CN.md) · [开发与单元测试](CONTRIBUTING.md)
 
-要并排查看某个种子的两个 checkpoint，用评测报告所在目录和一个新输出目录重新录制。生成的 MP4 左右顺序与 YAML 相同，每侧显示头部和双腕视角。原评测和重录的结果分别保存在输出的 `comparison.json` 中。
+要并排查看某个种子的两个 checkpoint，用评测报告所在目录和一个新输出目录重新录制。生成的 MP4 左右顺序与 YAML 相同，每侧显示头部和双腕视角。指定的 `--output` 目录同时生成 `REPORT.md`、`REPORT.html` 和 `comparison.json`，分别列出两个 checkpoint 的原评测和重录结果。用浏览器打开 `REPORT.html` 即可播放，分享时请将同目录的 MP4 一并复制。
 
 ```bash
 uv run --frozen python -m scripts.g1_storecups.replay_video \

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Validate StoreCups rollouts and render the shared closed-loop tables."""
 
+from html import escape
 import json
 import math
 import re
@@ -80,7 +81,7 @@ def read_policy_results(
     return rows
 
 
-def _literal(text: str) -> str:
+def markdown_literal(text: str) -> str:
     """Render configured names and paths as literal Markdown table cells."""
     text = " ".join(text.splitlines()).replace("|", r"\|")
     ticks = "`" * (1 + max((len(match) for match in re.findall(r"`+", text)), default=0))
@@ -102,7 +103,7 @@ def closed_loop_sections(bench: dict, run: Path, checkpoints: list[tuple[str, st
         "",
         "## 闭环评测",
         "",
-        f"任务 {_literal(bench['name'])}，每份权重运行 {len(seeds)} 个回合，"
+        f"任务 {markdown_literal(bench['name'])}，每份权重运行 {len(seeds)} 个回合，"
         f"种子 {seeds[0]}–{seeds[-1]}。每回合限时 {bench['seconds']} 秒，控制频率 {bench['control_hz']} Hz，"
         f"每执行 {bench['replan']} 个动作重新观测。[运行配置](config.yaml)",
     ]
@@ -118,14 +119,14 @@ def closed_loop_sections(bench: dict, run: Path, checkpoints: list[tuple[str, st
         lines.extend(["", "历史两杯一架评测（旧版场景）。"])
     lines.extend(["", "| 模型 | 权重路径 | 成功回合 / 总回合 | 成功率 | 原始结果 |", "|---|---|---:|---:|---|"])
     for name, weight_path, source in checkpoints:
-        label = _literal(name)
+        label = markdown_literal(name)
         labels.append(label)
         episodes = read_policy_results(run / source, seeds, bench["seconds"] * bench["control_hz"], storecups, plan)
         count = sum(row["success"] for row in episodes)
         counts.append(count)
         results.append(episodes)
         lines.append(
-            f"| {label} | {_literal(weight_path)} | {count}/{len(seeds)} | {count / len(seeds):.1%} | "
+            f"| {label} | {markdown_literal(weight_path)} | {count}/{len(seeds)} | {count / len(seeds):.1%} | "
             f"[回合记录]({source.as_posix()}) |"
         )
 
@@ -160,10 +161,33 @@ def closed_loop_sections(bench: dict, run: Path, checkpoints: list[tuple[str, st
     return lines
 
 
-def publish_report(run: Path, lines: list[str]) -> Path:
-    report = run / "REPORT.md"
-    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=run, delete_on_close=False) as tmp:
-        tmp.write("\n".join(lines) + "\n")
+def _write_report_file(path: Path, content: str) -> None:
+    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete_on_close=False) as tmp:
+        tmp.write(content)
         tmp.close()
-        Path(tmp.name).replace(report)
+        Path(tmp.name).replace(path)
+
+
+def publish_report(run: Path, lines: list[str], *, html_title: str | None = None, video: str | None = None) -> Path:
+    markdown = "\n".join(lines) + "\n"
+    if html_title:
+        from markdown_it import MarkdownIt
+
+        body = MarkdownIt("commonmark", {"html": False}).enable("table").render(markdown)
+        player = f'<video controls preload="metadata" src="{escape(video, quote=True)}"></video>' if video else ""
+        html = f"""<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{escape(html_title)}</title>
+<style>
+body {{ font: 1rem/1.65 system-ui, sans-serif; color: #172329; margin: auto; max-width: 78rem; padding: 1.5rem; }}
+table {{ display: block; overflow-x: auto; border-collapse: collapse; margin: 1rem 0; }}
+th, td {{ border: 1px solid #becbd0; padding: .4rem .7rem; }} th {{ background: #eff4f5; }}
+video {{ width: 100%; max-width: 1288px; }} a {{ color: #075985; }} code {{ overflow-wrap: anywhere; }}
+</style></head><body><main>
+{body}{player}
+</main></body></html>
+"""
+        _write_report_file(run / "REPORT.html", html)
+    report = run / "REPORT.md"
+    _write_report_file(report, markdown)
     return report

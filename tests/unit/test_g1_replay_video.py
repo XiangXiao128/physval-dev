@@ -49,6 +49,12 @@ def test_record_uses_saved_layout_and_reports_rerun_outcomes(tmp_path: Path, mon
         replay_video.record(tmp_path, 11, output)
     assert not output.exists()
     assert replay_video.record(tmp_path, 13, output).parent == output
+    markdown = (output / "REPORT.md").read_text()
+    html = (output / "REPORT.html").read_text()
+    for fragment in ("seed-13-checkpoints.mp4", "comparison.json", "超时（30 步）", "成功（5 步）"):
+        assert fragment in markdown and fragment in html
+    assert '<video controls' in html and 'src="seed-13-checkpoints.mp4"' in html
+    assert html.index(config["checkpoints"][0]["name"]) < html.index(config["checkpoints"][1]["name"])
     for side in json.loads((output / "comparison.json").read_text())["checkpoints"]:
         assert not side["original"]["success"] and side["recorded"]["success"]
 

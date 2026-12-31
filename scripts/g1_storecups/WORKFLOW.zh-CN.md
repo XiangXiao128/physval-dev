@@ -14,7 +14,7 @@
 uv run python -m scripts.g1_storecups.replay --config configs/experiments/g1_storecups_replay.yaml
 ```
 
-终端打印 `REPORT.md` 的路径。默认输出目录为 `outputs/g1_storecups-replay/<运行编号>/`。两份模型的报告给出各自的成功回合数、成功率、第二份相对第一份的成功率差（百分点）和逐种子结果。目录中的 `config.yaml` 保存本次配置，`bench/checkpoint-1/results.json` 和 `bench/checkpoint-2/results.json` 对应 YAML 的顺序。只评一份权重时，在 YAML 中保留一项即可。
+终端打印 `REPORT.md` 和 `REPORT.html` 的路径。默认输出目录为 `outputs/g1_storecups-replay/<运行编号>/`。两份模型的报告给出各自的成功回合数、成功率、第二份相对第一份的成功率差（百分点）和逐种子结果。目录中的 `config.yaml` 保存本次配置，`bench/checkpoint-1/results.json` 和 `bench/checkpoint-2/results.json` 对应 YAML 的顺序。只评一份权重时，在 YAML 中保留一项即可。
 
 ## 一条命令生成报告
 
