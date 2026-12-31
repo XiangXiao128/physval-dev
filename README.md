@@ -129,3 +129,43 @@ uv run --frozen python -m scripts.g1_storecups.replay_video \
 只录最终权重时写 `--checkpoints step-10000`。生成的 `replay.yaml` 也可传给 replay 命令复评三份权重；其中 `pi05_base` 项的 `base_norm_stats` 指向本次训练的 G1 统计目录，用于按原版架构加载。
 
 要把同一条实拍示范和一个 checkpoint 放在相同的第 0 条示范初态下比较，请使用[三路相机标定的固定场景回放](examples/g1_storecups_arena/episode0/README.md)。该入口输出逐步轨迹、相机图像和杯架落点误差。
+
+## 协作与提交 PR
+
+`main` 由仓库所有者 `XiangXiao128` 维护。以下以修改 `README.md` 为例，使用 Git 和已登录的 GitHub CLI（`gh auth login`）。提交其他改动时，请替换示例中的分支名、文件名和提交说明。
+
+### 有仓库写权限：在原仓库开分支
+
+在原仓库的本地克隆中，从最新的 `origin/main` 建分支。修改文件后，提交并推送到同一个仓库，再向 `main` 提 PR。
+
+```bash
+git fetch origin
+git switch -c docs/update-readme origin/main
+
+# 编辑 README.md 后
+git add -- README.md
+git commit -m "更新使用说明"
+git push -u origin docs/update-readme
+gh pr create --repo XiangXiao128/physval-dev --base main --head docs/update-readme --web
+```
+
+### 没有仓库写权限：从 fork 提 PR
+
+先在 [GitHub 仓库主页](https://github.com/XiangXiao128/physval-dev) 点击 **Fork**，在个人账号下创建同名仓库。以下命令克隆自己的 fork，并将原仓库登记为 `upstream`。从原仓库最新的 `main` 建分支，将改动推到自己的 `origin`。
+
+```bash
+fork_owner=$(gh api user --jq .login)
+git clone "https://github.com/${fork_owner}/physval-dev.git"
+cd physval-dev
+git remote add upstream https://github.com/XiangXiao128/physval-dev.git
+git fetch upstream
+git switch -c docs/update-readme upstream/main
+
+# 编辑 README.md 后
+git add -- README.md
+git commit -m "更新使用说明"
+git push -u origin docs/update-readme
+gh pr create --repo XiangXiao128/physval-dev --base main --head "${fork_owner}:docs/update-readme" --web
+```
+
+两条路径都会打开 PR 页面。确认目标为 `XiangXiao128/physval-dev` 的 `main`，填写变更说明和测试结果，然后点击 **Create pull request**。如需按评审意见修改，继续向同一开发分支推送，PR 会自动更新。最后由 **XiangXiao128** 审阅并合并到 `main`。
