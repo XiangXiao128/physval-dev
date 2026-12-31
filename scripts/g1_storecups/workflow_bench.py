@@ -95,6 +95,11 @@ def _docker_command(
             "--group-add",
             str(devices[-1].stat().st_gid),
         ]
+        # Extracted drivers may lack the SONAME symlink Kit uses to load NGX.
+        version = driver.name.removeprefix("driver-")
+        ngx = driver / "usr/lib/x86_64-linux-gnu" / f"libnvidia-ngx.so.{version}"
+        if ngx.is_file():
+            args += ["-v", f"{ngx}:/usr/lib/x86_64-linux-gnu/libnvidia-ngx.so.1:ro"]
         args.extend(f"--device={d}" for d in devices)
         for directory, target in (("kit-home", "/simhome"), ("kit-cache", "/isaac-sim/kit/cache")):
             cache = ASSETS / directory

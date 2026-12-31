@@ -141,3 +141,21 @@ def test_recording_and_custom_evaluator_arguments(bench_module, tmp_path, evalua
     bench = dict(_config(8310), evaluator=evaluator)
     command = bench_module._docker_command(bench, tmp_path, "test", extra)
     assert command[command.index("--seed") + 2 :] == expected
+
+
+@pytest.mark.parametrize("has_ngx", [True, False])
+def test_local_driver_exposes_matching_ngx_soname(
+    bench_module: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, has_ngx: bool
+) -> None:
+    driver = tmp_path / "driver-580.178.04"
+    libdir = driver / "usr/lib/x86_64-linux-gnu"
+    libdir.mkdir(parents=True)
+    library = libdir / "libnvidia-ngx.so.580.178.04"
+    (libdir / "libnvidia-ngx.so.580.196.07").touch()
+    if has_ngx:
+        library.touch()
+    monkeypatch.setattr(bench_module, "_local_driver", lambda: driver)
+    monkeypatch.setattr(bench_module, "_local_devices", lambda gpu: [tmp_path])
+    command = bench_module._docker_command(dict(_config(8310), launcher="auto"), tmp_path, "test")
+    mounts = [arg for arg in command if ":/usr/lib/x86_64-linux-gnu/libnvidia-ngx.so.1:" in arg]
+    assert mounts == ([f"{library}:/usr/lib/x86_64-linux-gnu/libnvidia-ngx.so.1:ro"] if has_ngx else [])
