@@ -26,8 +26,8 @@ physval-dev/
 | 入口 | 输入 | 输出 |
 |---|---|---|
 | [workflow.py](scripts/g1_storecups/workflow.py) · 从示范开始训练 | [训练 YAML](configs/experiments/g1_storecups_pi05.yaml) 指定 StoreCups 数据集、`pi05_base`、训练参数和仿真 bench | 最终 checkpoint、训练 loss 曲线、留出集指标、逐回合闭环结果，以及汇总这些结果的 `REPORT.md` 和 `REPORT.html` |
-| [replay.py](scripts/g1_storecups/replay.py) · 评测已有权重 | [回放 YAML](configs/experiments/g1_storecups_replay.yaml) 指定一份或两份 checkpoint 和仿真 bench | `layouts.json`、每份权重的 `results.json`、`REPORT.md` 和 `REPORT.html`；双权重报告另列同布局成功率差及逐场景对比 |
-| [replay_video.py](scripts/g1_storecups/replay_video.py) · 并排查看一个场景 | `--run` 指向已完成的双权重回放目录，原配置中的两份权重须可读取；`--seed` 选该次评测中的种子，`--output` 指定新目录 | `seed-<种子>-checkpoints.mp4` 并排显示两份策略的头部和双腕视角，`comparison.json` 记录原评测与重录结果 |
+| [replay.py](scripts/g1_storecups/replay.py) · 评测已有权重 | [回放 YAML](configs/experiments/g1_storecups_replay.yaml) 指定一份或两份 checkpoint 和仿真 bench | 每份权重的 `results.json`、含逐场景结果的 `REPORT.md` 和 `REPORT.html`。内置 StoreCups 评测还生成 `layouts.json`；双权重报告另列成功率差和仅一方成功的场景数 |
+| [replay_video.py](scripts/g1_storecups/replay_video.py) · 并排查看一个场景 | 用内置 StoreCups 评测器完成的双权重回放目录（`--run`）及原配置中可读取的两份权重；`--seed` 选该次评测中的种子，`--output` 指定新目录 | `seed-<种子>-checkpoints.mp4` 并排显示两份策略的头部和双腕视角，`comparison.json` 记录原评测与重录结果 |
 
 ## 从数据导入到评估报告
 
@@ -63,7 +63,7 @@ uv sync --frozen --python 3.12
 
 ## 从示范数据微调 π0.5
 
-默认配置会下载固定版本的 StoreCups 数据集和原版 `pi05_base`。首次下载数据需要 PATH 中有 `hf` 命令。若尚未安装，在同一终端运行：
+默认配置优先使用本地输入。数据集或基础权重目录缺失时，workflow 分别从配置的固定版本下载 StoreCups 数据集，或从 `model.download_uri` 下载原版 `pi05_base`。首次下载数据需要 PATH 中有 `hf` 命令。若尚未安装，在同一终端运行：
 
 ```bash
 uv tool install huggingface_hub
@@ -77,7 +77,7 @@ hf download --help
 uv run --frozen python -m scripts.g1_storecups.workflow --config configs/experiments/g1_storecups_pi05.yaml
 ```
 
-命令按完整示范划分训练集和验证集，训练后用最终权重完成离线验证和闭环评测。微调报告内嵌逐步训练 loss 曲线，链接原始日志，并列出留出集的 flow loss、手臂和夹爪 MAE。默认在 `outputs/g1_storecups-workflow/<运行编号>/` 同时生成 `REPORT.md` 和 `REPORT.html`，最终权重在同一运行目录的 `run-10000/checkpoints/10000/`。默认每 500 步保存一次，并保留最新 checkpoint。若要自行生成两份可对比的权重，可分别用两个训练配置运行，例如将 `training.total_steps` 分别设为 300 和 10000，再使用各自运行目录下的最终权重。
+命令按完整示范划分训练集和验证集，训练后用最终权重完成离线验证和闭环评测。两种格式的微调报告都通过相对路径引用训练曲线 `run-<步数>/training-loss.svg`，链接原始日志，并列出留出集的 flow loss、手臂和夹爪 MAE。默认在 `outputs/g1_storecups-workflow/<运行编号>/` 同时生成 `REPORT.md` 和 `REPORT.html`，最终权重在同一运行目录的 `run-10000/checkpoints/10000/`。默认每 500 步保存一次，最后一步也会保存。每次运行的 checkpoint 目录只保留最新的一份。若要自行生成两份可对比的权重，可分别用两个训练配置运行，例如将 `training.total_steps` 分别设为 300 和 10000，再使用各自运行目录下的最终权重。
 
 ### 在 TensorBoard 查看实时训练指标
 
@@ -107,11 +107,11 @@ checkpoints:
 uv run --frozen python -m scripts.g1_storecups.replay --config configs/experiments/g1_storecups_replay.yaml
 ```
 
-第一项是基线。两份权重共用示范 0 标定的三杯一架场景及运行目录里的 `layouts.json`。默认使用种子 42–61，各初始物体的 XY 独立扰动 ±2 cm，每回合最多 60 秒。把 `bench.layout.mode` 改为 `fixed` 即可固定到实拍初态；`cup_xy_range_m` 与 `rack_xy_range_m` 分别控制杯和架的扰动范围。[布局配置示例](examples/g1_storecups_arena/README.md#yaml-控制回合布局)
+第一项是基线。两份权重共用示范 0 标定的三杯一架场景及运行目录里的 `layouts.json`。默认使用种子 42–61，三个杯子和杯架的初始 XY 坐标分别在 ±2 cm 范围内采样，并排除越过桌边或物体重叠的布局。每回合最多 60 秒。把 `bench.layout.mode` 改为 `fixed` 可将四个物体的初始 XY 固定为示范 0 的标定值；`cup_xy_range_m` 与 `rack_xy_range_m` 分别控制杯和架的扰动范围。[布局配置示例](examples/g1_storecups_arena/README.md#yaml-控制回合布局)
 
 终端会打印 `REPORT.md` 和 `REPORT.html` 的路径。两份报告位于 `outputs/g1_storecups-replay/<运行编号>/`，包含相同的闭环汇总表和逐场景表。双权重对比还会给出成功率差（百分点）及各模型独自成功的场景数。[中文操作手册](scripts/g1_storecups/WORKFLOW.zh-CN.md) · [开发与单元测试](CONTRIBUTING.md)
 
-要并排查看某个种子的两个 checkpoint，用评测报告所在目录和一个新输出目录重新录制。生成的 MP4 左右顺序与 YAML 相同，每侧显示头部和双腕视角。原评测和重录的结果分别保存在输出的 `comparison.json` 中。
+要并排查看某个种子的两个 checkpoint，将原运行目录传给 `--run`，其中需保留 `config.yaml`、`layouts.json` 和 `bench/checkpoint-{1,2}/results.json`。用 `--output` 指定一个尚不存在的目录，程序会在同一布局重新运行两份策略并录制视频。生成的 MP4 左右顺序与 YAML 相同，每侧显示头部和双腕视角。原评测和重录的结果分别保存在输出的 `comparison.json` 中。
 
 ```bash
 uv run --frozen python -m scripts.g1_storecups.replay_video \
