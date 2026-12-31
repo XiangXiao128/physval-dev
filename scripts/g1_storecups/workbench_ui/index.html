@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f6f7f8" />
+    <title>实验 · PhysVal 工作台</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="grid" viewBox="0 0 24 24">
+        <rect x="3" y="3" width="7" height="7" rx="1.5" />
+        <rect x="14" y="3" width="7" height="7" rx="1.5" />
+        <rect x="3" y="14" width="7" height="7" rx="1.5" />
+        <rect x="14" y="14" width="7" height="7" rx="1.5" />
+      </symbol>
+      <symbol id="layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5" /></symbol>
+      <symbol id="report" viewBox="0 0 24 24">
+        <path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z" />
+        <path d="M14 3v5h5M8 16l3-3 2 2 3-4" />
+      </symbol>
+      <symbol id="monitor" viewBox="0 0 24 24">
+        <rect x="3" y="4" width="18" height="13" rx="2" />
+        <path d="M8 21h8m-4-4v4" />
+      </symbol>
+      <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+      <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 9a8.2 8.2 0 1 0 .2 5.5M20 4v5h-5" /></symbol>
+      <symbol id="chip" viewBox="0 0 24 24">
+        <rect x="6" y="6" width="12" height="12" rx="2" />
+        <path d="M9 3v3m6-3v3m-6 12v3m6-3v3M3 9h3m-3 6h3m12-6h3m-3 6h3" />
+        <rect x="9" y="9" width="6" height="6" rx="1" />
+      </symbol>
+      <symbol id="cube" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10" /></symbol>
+      <symbol id="go" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12" /></symbol>
+      <symbol id="search" viewBox="0 0 24 24">
+        <circle cx="10.5" cy="10.5" r="6.5" />
+        <path d="m16 16 5 5" />
+      </symbol>
+      <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6" /></symbol>
+      <symbol id="upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5" /></symbol>
+      <symbol id="folder" viewBox="0 0 24 24"><path d="M3 7V5h6l3 3h9v12H3z" /></symbol>
+      <symbol id="video" viewBox="0 0 24 24">
+        <rect x="2.5" y="5" width="14" height="14" rx="2" />
+        <path d="m16.5 10 5-3v10l-5-3" />
+      </symbol>
+      <symbol id="chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></symbol>
+      <symbol id="menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18" /></symbol>
+    </svg>
+    <a class="skip" href="#content">跳到主要内容</a>
+    <div class="shell">
+      <aside id="sidebar" class="sidebar">
+        <a href="#experiments" class="brand" aria-label="PhysVal 实验工作台"
+          ><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>PhysVal</span></a
+        >
+        <div class="workspace-name">
+          <span class="workspace-swatch">G1</span>
+          <div><strong>StoreCups</strong><small>G1 + Dex1</small></div>
+        </div>
+        <nav aria-label="工作台导航">
+          <a href="#experiments" data-view="experiments"
+            ><svg class="icon"><use href="#grid" /></svg>实验</a
+          >
+          <a href="#datasets" data-view="datasets"
+            ><svg class="icon"><use href="#layers" /></svg>数据集</a
+          >
+          <a href="#reports" data-view="reports"
+            ><svg class="icon"><use href="#report" /></svg>报告</a
+          >
+        </nav>
+        <div class="sidebar-foot">
+          <svg class="icon"><use href="#monitor" /></svg>
+          <div><strong>本机工作台</strong><small>physval-dev</small></div>
+        </div>
+      </aside>
+      <div class="workspace">
+        <header class="topbar">
+          <div class="breadcrumb">
+            <button
+              id="menu-toggle"
+              class="icon-button mobile-only"
+              aria-label="打开导航"
+              aria-expanded="false"
+              aria-controls="sidebar"
+            >
+              <svg class="icon"><use href="#menu" /></svg></button
+            ><span>工作台</span><svg class="icon breadcrumb-arrow"><use href="#chevron" /></svg
+            ><strong id="crumb">实验</strong>
+          </div>
+          <div class="top-actions">
+            <span id="connection" class="connection"><i></i><span>正在连接</span></span
+            ><button id="refresh" class="icon-button" type="button" aria-label="刷新数据" title="刷新数据">
+              <svg class="icon"><use href="#refresh" /></svg>
+            </button>
+          </div>
+        </header>
+        <main id="content" tabindex="-1">
+          <div class="page-heading">
+            <div>
+              <h1 id="page-title">实验工作台</h1>
+              <p id="page-description">训练 G1 + Dex1 收杯策略，查看闭环评测结果。</p>
+            </div>
+            <button class="primary" type="button" id="primary-action">
+              <svg class="icon"><use href="#plus" /></svg><span>新建任务</span>
+            </button>
+          </div>
+          <div id="failure" class="message error" role="alert" hidden></div>
+          <section id="overview" class="overview" aria-label="工作台概览"></section>
+          <section id="library" class="panel">
+            <div class="section-head">
+              <h2 id="library-title">实验记录</h2>
+              <span id="list-count" class="count"></span>
+            </div>
+            <div class="toolbar">
+              <div class="segments filter" aria-label="按类型筛选">
+                <button type="button" data-filter="all" aria-pressed="true">全部</button
+                ><button type="button" data-filter="workflow" aria-pressed="false">训练</button
+                ><button type="button" data-filter="replay" aria-pressed="false">闭环评测</button>
+              </div>
+              <label class="search"
+                ><svg class="icon"><use href="#search" /></svg
+                ><input id="query" type="search" placeholder="搜索实验" aria-label="搜索实验"
+              /></label>
+            </div>
+            <div id="list-content" class="table-wrap"><p class="empty">正在读取本机记录…</p></div>
+          </section>
+        </main>
+      </div>
+    </div>
+    <button type="button" class="mobile-shade" id="mobile-shade" aria-label="收起导航" hidden></button>
+    <dialog id="job-dialog">
+      <form id="job-form">
+        <header class="modal-head">
+          <div>
+            <h2>新建任务</h2>
+            <p>在本机 GPU 上运行 StoreCups 实验。</p>
+          </div>
+          <button type="button" class="icon-button close-dialog" aria-label="关闭">
+            <svg class="icon"><use href="#close" /></svg>
+          </button>
+        </header>
+        <div class="form-body">
+          <fieldset class="choice-field">
+            <legend>任务类型</legend>
+            <div class="choice">
+              <label><input type="radio" name="kind" value="workflow" checked /><span>微调并评测</span></label
+              ><label><input type="radio" name="kind" value="replay" /><span>仅闭环评测</span></label>
+            </div>
+          </fieldset>
+          <div id="train-fields" class="fields">
+            <label>示范数据集<select id="job-dataset" name="dataset_id" required></select></label>
+            <label>基础模型<input id="job-base" readonly /></label>
+            <div class="field-grid">
+              <label>训练步数<input name="steps" type="number" step="1" min="2" required /></label>
+              <label
+                >GPU 数量<input name="gpus" list="gpu-values" required pattern="all|[1-9][0-9]*" /><datalist
+                  id="gpu-values"
+                >
+                  <option value="all">全部可见 GPU</option>
+                  <option value="1"></option>
+                  <option value="2"></option></datalist
+              ></label>
+            </div>
+            <label>验证示范数<input name="val_episodes" type="number" step="1" min="1" required /></label>
+          </div>
+          <div id="replay-fields" class="fields" hidden>
+            <label
+              >权重选择<select id="checkpoint-mode">
+                <option value="latest">最近完成的训练</option>
+                <option value="pair">指定两个 checkpoint 对比</option>
+              </select></label
+            >
+            <div id="checkpoint-list" hidden></div>
+          </div>
+          <fieldset class="parameters">
+            <legend>闭环评测参数</legend>
+            <div class="field-grid three">
+              <label>布局数<input type="number" name="episodes" min="1" step="1" required /></label>
+              <label>起始种子<input type="number" name="seed" min="0" step="1" required /></label>
+              <label>回合限时（秒）<input type="number" name="seconds" min="1" step="1" required /></label>
+            </div>
+          </fieldset>
+          <div class="message error" id="job-error" role="alert" hidden></div>
+        </div>
+        <footer class="modal-foot">
+          <button type="button" class="secondary close-dialog">取消</button
+          ><button type="submit" class="primary" id="submit-job">启动任务</button>
+        </footer>
+      </form>
+    </dialog>
+    <dialog id="data-dialog">
+      <form id="data-form">
+        <header class="modal-head">
+          <div>
+            <h2>导入数据集</h2>
+            <p>使用兼容 G1 + Dex1 的 LeRobot v3 示范数据。</p>
+          </div>
+          <button type="button" class="icon-button close-dialog" aria-label="关闭">
+            <svg class="icon"><use href="#close" /></svg>
+          </button>
+        </header>
+        <div class="form-body">
+          <fieldset class="choice-field">
+            <legend>导入方式</legend>
+            <div class="choice">
+              <label><input name="source" type="radio" value="path" checked /><span>登记训练机目录</span></label
+              ><label><input name="source" type="radio" value="folder" /><span>上传文件夹</span></label>
+            </div>
+          </fieldset>
+          <label id="path-field"
+            >训练机数据目录<input id="dataset-path" placeholder="/data/G1_Dex1_StoreCups" required /><small
+              >直接读取原目录，适合已经在训练机上的数据。</small
+            ></label
+          >
+          <label id="folder-field" hidden
+            >选择数据集根文件夹<input type="file" id="dataset-folder" webkitdirectory multiple /><small
+              >文件夹应包含 meta、data 和 videos 子目录，上传期间保持此页打开。</small
+            ></label
+          >
+          <div id="upload-status" class="upload-status" hidden>
+            <progress id="upload-progress" value="0" max="100"></progress
+            ><span id="upload-text" role="status"></span>
+          </div>
+          <div class="message error" id="data-error" role="alert" hidden></div>
+        </div>
+        <footer class="modal-foot">
+          <button type="button" class="secondary close-dialog" id="cancel-import">取消</button
+          ><button type="submit" class="primary" id="submit-data">导入数据集</button>
+        </footer>
+      </form>
+    </dialog>
+    <dialog id="detail-dialog">
+      <header class="modal-head">
+        <div>
+          <h2>任务详情</h2>
+          <p id="detail-meta"></p>
+        </div>
+        <button type="button" class="icon-button close-dialog" aria-label="关闭">
+          <svg class="icon"><use href="#close" /></svg>
+        </button>
+      </header>
+      <div class="form-body">
+        <div id="detail-summary"></div>
+        <h3>运行日志</h3>
+        <pre class="log" id="detail-log" tabindex="0">正在读取…</pre>
+        <div id="detail-report"></div>
+        <div role="alert" id="detail-error" class="message error" hidden></div>
+      </div>
+    </dialog>
+    <div class="toast" id="toast" role="status" hidden></div>
+  </body>
+</html>

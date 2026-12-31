@@ -60,12 +60,17 @@ def test_reuse_validates_dataset_identity_and_source_videos(case: dict) -> None:
         stages.prepare_data(case)
 
 
-def test_missing_prepared_invokes_real_adapter(monkeypatch: pytest.MonkeyPatch, case: dict, tmp_path: Path) -> None:
+@pytest.mark.parametrize("repo", [None, "example-org/storecups"])
+def test_missing_prepared_invokes_real_adapter(
+    monkeypatch: pytest.MonkeyPatch, case: dict, tmp_path: Path, repo: str | None
+) -> None:
     from shutil import copytree
 
     cached = Path(case["dataset"]["prepared"])
     target = tmp_path / "fresh"
     case["dataset"]["prepared"] = str(target)
+    if repo:
+        case["dataset"]["download"] = {"repo_id": repo}
     monkeypatch.setattr(stages, "openpi_runtime", lambda cfg: (Path("/venv/python"), {}))
 
     def simulate_command(argv: list, **kwargs: object) -> None:
@@ -79,6 +84,7 @@ def test_missing_prepared_invokes_real_adapter(monkeypatch: pytest.MonkeyPatch, 
             "43",
             "--val-episodes",
             "1",
+            *(["--source-repo", repo] if repo else []),
         ]
         copytree(cached, target)
 

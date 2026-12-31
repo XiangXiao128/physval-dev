@@ -139,7 +139,7 @@ def write_split(directory: Path, episodes: list[dict], state: np.ndarray, action
     (directory / "episodes.json").write_text(json.dumps(videos, indent=2) + "\n")
 
 
-def prepare(source: Path, output: Path, seed: int, val_episodes: int) -> dict:
+def prepare(source: Path, output: Path, seed: int, val_episodes: int, *, source_repo: str = "local") -> dict:
     import pyarrow.parquet as pq
 
     source, output = source.resolve(), output.resolve()
@@ -169,7 +169,7 @@ def prepare(source: Path, output: Path, seed: int, val_episodes: int) -> dict:
     }
     manifest = {
         "source": os.path.relpath(source, output),
-        "source_repo": "unitreerobotics/G1_Dex1_StoreCups",
+        "source_repo": source_repo,
         "source_info_sha256": hashlib.sha256(info_file.read_bytes()).hexdigest(),
         "fps": info["fps"],
         "split_seed": seed,
@@ -279,8 +279,15 @@ class StoreCupsDataset:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True)
+    parser.add_argument(
+        "--source-repo", default="local", help="Dataset repository ID for the manifest (default: local)"
+    )
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--val-episodes", type=int, default=100)
     args = parser.parse_args()
-    print(json.dumps(prepare(args.source, args.output, args.seed, args.val_episodes), indent=2))
+    print(
+        json.dumps(
+            prepare(args.source, args.output, args.seed, args.val_episodes, source_repo=args.source_repo), indent=2
+        )
+    )

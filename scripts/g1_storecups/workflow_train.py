@@ -97,6 +97,7 @@ def prepare_data(config: dict) -> Path:
                     dataset["split_seed"],
                     "--val-episodes",
                     dataset["validation_episodes"],
+                    *(["--source-repo", dataset["download"]["repo_id"]] if "download" in dataset else []),
                 )
     _verify_prepared(data, source, dataset)
     return data

@@ -2,6 +2,22 @@
 
 本仓库用宇树 G1_Dex1_StoreCups 示范对原版 π0.5 做 LoRA 微调，并在 IsaacLab-Arena 的 G1-29 + Dex1 收杯场景中评测策略。已有 StoreCups 权重时，可以直接从闭环评测开始。
 
+## 本机网页工作台
+
+在训练机的仓库根目录运行
+
+```bash
+uv run --frozen python -m scripts.g1_storecups.workbench
+```
+
+打开[实验工作台](http://127.0.0.1:8765/)或直接进入[报告列表](http://127.0.0.1:8765/#reports)。服务默认监听本机回环地址，可用 `--port` 更换端口。在另一台电脑上查看时，先通过 `ssh -N -L 8765:127.0.0.1:8765 用户名@训练机` 建立转发，再打开同一地址。
+
+- **报告**自动列出 `outputs/` 下已生成 HTML 的 workflow 和 replay 实验，包括训练 loss 曲线、离线指标或闭环逐场景结果。查看已有报告只需仓库的 Python 环境。
+- **数据集**默认选中 `G1_Dex1_StoreCups`。可登记训练机已有的数据集目录，或从浏览器上传整个文件夹，须包含兼容的 LeRobot v3 单任务元数据、G1 Dex1 关节数据和三路相机视频。
+- **新建任务**可以微调并评测，也可以单独评测最近训练完成的权重或对比两份指定的 checkpoint。训练与仿真复用下文的 OpenPI、GPU 和 IsaacLab-Arena 环境。工作台每次接受一个 GPU 任务，可关闭浏览器，稍后返回「实验」查看日志和报告。
+
+数据登记、上传文件、任务配置及日志保存在 `outputs/workbench-state/`。新实验使用 YAML 配置的输出目录；保留运行目录可一并保留 HTML、曲线及其相对链接。
+
 ## 代码结构
 
 ```text

@@ -93,6 +93,7 @@ def test_episode_split_action_order_and_exact_video_frames(tmp_path: Path) -> No
     destination = tmp_path / "prepared"
     write_example_source(source)
     manifest = prepare(source, destination, seed=42, val_episodes=1)
+    assert manifest["source_repo"] == "local"
     assert manifest["splits"] == {"train": {"episodes": 2, "frames": 4}, "val": {"episodes": 1, "frames": 2}}
     seen = set()
     for split in ["train", "val"]:
@@ -115,3 +116,11 @@ def test_episode_split_action_order_and_exact_video_frames(tmp_path: Path) -> No
         restored = pickle.loads(pickle.dumps(ds))
         np.testing.assert_equal(restored[0]["image"]["base_0_rgb"], ds[0]["image"]["base_0_rgb"])
     assert seen == {0, 1, 2}
+
+
+def test_explicit_dataset_repository_in_manifest(tmp_path: Path) -> None:
+    source = tmp_path / "source"
+    destination = tmp_path / "prepared"
+    write_example_source(source)
+    prepare(source, destination, seed=42, val_episodes=1, source_repo="my-org/cups")
+    assert json.loads((destination / "manifest.json").read_text())["source_repo"] == "my-org/cups"
