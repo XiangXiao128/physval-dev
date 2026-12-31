@@ -4,9 +4,9 @@ name: G1 checks
 
 on:
   pull_request:
-    branches: [dev]
+    branches: [main]
   push:
-    branches: [dev]
+    branches: [main]
   workflow_dispatch:
 
 permissions:

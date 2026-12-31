@@ -46,12 +46,12 @@ flowchart TD
     sim -->|逐场景结果与成功率| report
 ```
 
-## 克隆 dev 并准备环境
+## 克隆 main 并准备环境
 
 使用支持 RTX 渲染的 NVIDIA GPU Linux 主机，准备 Git、Python 3.12、uv 和可使用 GPU 的 Docker。克隆源码并安装仓库的轻量依赖：
 
 ```bash
-git clone --branch dev --single-branch https://github.com/XiangXiao128/physval-dev.git
+git clone --branch main --single-branch https://github.com/XiangXiao128/physval-dev.git
 cd physval-dev
 uv sync --frozen --python 3.12
 ```
