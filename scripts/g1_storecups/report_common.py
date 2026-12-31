@@ -87,11 +87,13 @@ def markdown_literal(text: str) -> str:
     return f"{ticks} {text} {ticks}"
 
 
-def closed_loop_sections(bench: dict, run: Path, checkpoints: list[tuple[str, str, Path]]) -> list[str]:
+def closed_loop_sections(
+    bench: dict, run: Path, checkpoints: list[tuple[str, str, Path]], *, stage_deltas: bool = False
+) -> list[str]:
     """Render each checkpoint's display name, weights path and run-relative results file."""
     seeds = range(bench["seed"], bench["seed"] + bench["episodes"])
-    if not seeds or len(checkpoints) not in (1, 2):
-        raise ValueError("Expected one or two checkpoints and at least one episode")
+    if not seeds or not checkpoints:
+        raise ValueError("Expected at least one checkpoint and episode")
     storecups = bench["evaluator"] == STORECUPS_EVALUATOR
     plan = read_scene_plan(bench, run, seeds) if storecups else None
     labels = []
@@ -129,19 +131,26 @@ def closed_loop_sections(bench: dict, run: Path, checkpoints: list[tuple[str, st
             f"[回合记录]({source.as_posix()}) |"
         )
 
-    if len(results) == 2:
-        pairs = list(zip(*results, strict=True))
+    if stage_deltas:
+        if len(results) != 3:
+            raise ValueError("Workflow comparison requires base, step 0, and final checkpoints")
+        comparisons = [(0, 1, "初始化差值"), (1, 2, "训练差值"), (0, 2, "总差值")]
+    else:
+        comparisons = [(0, index, "") for index in range(1, len(results))]
+    for left, right, stage in comparisons:
+        pairs = list(zip(results[left], results[right], strict=True))
         same_xy = _matching_xy if plan else eq
         if any(not same_xy(first["start_xy"], second["start_xy"]) for first, second in pairs):
             raise ValueError("Checkpoints were evaluated with different initial layouts")
-        delta = 100 * (counts[1] - counts[0]) / len(seeds)
+        delta = 100 * (counts[right] - counts[left]) / len(seeds)
         wins = sum(second["success"] and not first["success"] for first, second in pairs)
         losses = sum(first["success"] and not second["success"] for first, second in pairs)
         lines.extend(
             [
                 "",
-                f"{labels[1]} 相对 {labels[0]} 的闭环成功率差为 **{delta:+.1f} 个百分点**。",
-                f"仅 {labels[1]} 成功的场景有 {wins} 个，仅 {labels[0]} 成功的场景有 {losses} 个。",
+                *([f"**{stage}**", ""] if stage else []),
+                f"{labels[right]} 相对 {labels[left]} 的闭环成功率差为 **{delta:+.1f} 个百分点**。",
+                f"仅 {labels[right]} 成功的场景有 {wins} 个，仅 {labels[left]} 成功的场景有 {losses} 个。",
             ]
         )
 

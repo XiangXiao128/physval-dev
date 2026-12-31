@@ -186,3 +186,33 @@ def test_training_report_checks_final_calibrated_reset(experiment: tuple[dict, P
     path.write_text(json.dumps(result))
     with pytest.raises(ValueError, match="reset coordinates"):
         report.write_report(cfg, root)
+
+
+def test_disabled_closed_loop_report_has_training_and_offline_results(experiment):
+    config, run = experiment
+    config["bench"]["enabled"] = False
+    (run / "bench/step-4/results.json").unlink()
+    md = report.write_report(config, run).read_text()
+    assert "闭环评测已按配置跳过" in md and "离线验证" in md and "微调" in md
+    assert "逐场景结果" not in md
+    assert (run / "REPORT.html").is_file()
+
+
+def test_three_stage_report_shows_all_three_differences(experiment):
+    import yaml
+
+    cfg, run = experiment
+    result = json.loads((run / "bench/step-4/results.json").read_text())
+    entries = []
+    for index, (name, successes) in enumerate([("pi05_base", 0), ("step-0", 1), ("step-4", 2)], 1):
+        entries.append({"name": name, "path": f"weights/{name}"})
+        flag_rows = [dict(row, success=i < successes) for i, row in enumerate(result["episodes"])]
+        directory = run / f"bench/checkpoint-{index}"
+        directory.mkdir()
+        (directory / "results.json").write_text(
+            json.dumps(dict(result, episodes=flag_rows, success_rate=successes / 2))
+        )
+    (run / "replay.yaml").write_text(yaml.safe_dump({"checkpoints": entries}))
+    text = report.write_report(cfg, run).read_text()
+    assert text.count("+50.0 个百分点") == 2 and text.count("+100.0 个百分点") == 1
+    assert "bench/checkpoint-3/results.json" in text

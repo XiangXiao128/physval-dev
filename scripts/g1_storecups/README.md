@@ -4,13 +4,13 @@ This directory adapts Unitree's StoreCups demonstrations for upper-body imitatio
 
 ## Compare existing checkpoints in simulation
 
-Set the checkpoint names and paths in the [replay configuration](../../configs/experiments/g1_storecups_replay.yaml). Supply each complete per-step Orbax directory, including `params/` and `assets/g1_dex1_storecups/norm_stats.json`. On a new machine, follow the OpenPI and simulator setup below. Run from the repository root:
+To override automatic selection of the most recently completed training run, set one or more checkpoint names and paths in the [replay configuration](../../configs/experiments/g1_storecups_replay.yaml). Supply each complete per-step Orbax directory, including `params/` and `assets/g1_dex1_storecups/norm_stats.json`. On a new machine, follow the OpenPI and simulator setup below. Run from the repository root:
 
 ```bash
 uv run python -m scripts.g1_storecups.replay --config configs/experiments/g1_storecups_replay.yaml
 ```
 
-The first entry is the baseline. Both policies run on the same seeded layouts. Keeping just one entry produces a single-policy report. The command prints the Markdown and HTML report paths under `outputs/g1_storecups-replay/`. [中文操作步骤](WORKFLOW.zh-CN.md#用已有-checkpoint-做闭环对比)
+The first entry is the baseline. All selected policies run on the same seeded layouts. Keeping just one entry produces a single-policy report. The command prints the Markdown and HTML report paths under `outputs/g1_storecups-replay/`. [中文操作步骤](WORKFLOW.zh-CN.md#用已有-checkpoint-做闭环对比)
 
 ## Train and evaluate from demonstrations
 
@@ -22,7 +22,7 @@ uv run python -m scripts.g1_storecups.workflow --config configs/experiments/g1_s
 
 The command prints the generated Markdown and HTML report paths. [中文流程与配置](WORKFLOW.zh-CN.md#一条命令生成报告)
 
-The example YAML sets `training.gpus: all` so the trainer uses all GPUs visible to the process from the first update through the final update. Omit `training.gpus` for one GPU, or set it to a positive integer to request that many visible GPUs. The global batch size must be divisible by the training GPU count. After training, the workflow evaluates the final checkpoint on held-out demonstrations and in IsaacLab-Arena.
+The example YAML sets `training.gpus: all` so the trainer uses all GPUs visible to the process from the first update through the final update. Omit `training.gpus` for one GPU, or set it to a positive integer to request that many visible GPUs. The global batch size must be divisible by the training GPU count. After training, the workflow evaluates the final checkpoint on held-out demonstrations. With `bench.enabled: true` (default), it also compares pi05_base, the initialized step-0 snapshot and the final checkpoint in IsaacLab-Arena. Set it to false for training and offline evaluation only.
 
 ## Inputs
 

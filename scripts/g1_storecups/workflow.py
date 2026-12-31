@@ -23,7 +23,7 @@ import yaml
 
 from examples.g1_storecups_arena.episode0.layouts import DEFAULT_LAYOUT, make_plan
 from examples.g1_storecups_arena.fetch_robot import ROBOT
-from scripts.g1_storecups.workflow_bench import ROOT, STORECUPS_EVALUATOR, run_bench
+from scripts.g1_storecups.workflow_bench import ROOT, STORECUPS_EVALUATOR, evaluate_checkpoints
 from scripts.g1_storecups.workflow_report import TENSORBOARD_URL, tensorboard_command, write_report
 from scripts.g1_storecups.workflow_train import openpi_runtime, prepare_data, run_offline, run_train
 
@@ -109,7 +109,15 @@ CONFIG = fields(
             optional=("gpus", "runtime", "tensorboard"),
         ),
         "offline": fields({"seed": NATURAL, "batch_size": POSITIVE}),
-        "bench": BENCH_SCHEMA,
+        "bench": {
+            **BENCH_SCHEMA,
+            "properties": {**BENCH_SCHEMA["properties"], "enabled": {"type": "boolean"}},
+            "required": [],
+            "anyOf": [
+                {"required": BENCH_SCHEMA["required"]},
+                {"required": ["enabled"], "properties": {"enabled": {"const": False}}},
+            ],
+        },
     }
 )
 
@@ -120,6 +128,8 @@ def load_bench_yaml(path: Path, schema: dict) -> dict[str, Any]:
     if error:
         raise ValueError(f"{path}: {error.json_path}: {error.message}")
     bench = config["bench"]
+    if not bench.get("enabled", True):
+        return config
     robot = Path(bench["robot"]).resolve()
     if not robot.is_relative_to(ROOT):
         raise ValueError("bench.robot must be accessible inside the repository mount")
@@ -199,7 +209,8 @@ def ensure_inputs(config: dict, python: Path, env: dict[str, str]) -> None:
         ]
     ensure_directory(checkpoint, "params/_METADATA", download, env)
 
-    ensure_robot(Path(config["bench"]["robot"]).resolve())
+    if config["bench"].get("enabled", True):
+        ensure_robot(Path(config["bench"]["robot"]).resolve())
 
 
 def ensure_robot(robot: Path) -> None:
@@ -226,7 +237,7 @@ def ensure_robot(robot: Path) -> None:
 def create_run(config: dict) -> Path:
     bench = config["bench"]
     plan = None
-    if bench["evaluator"] == STORECUPS_EVALUATOR:
+    if bench.get("enabled", True) and bench["evaluator"] == STORECUPS_EVALUATOR:
         plan = make_plan(bench.get("layout", DEFAULT_LAYOUT), bench["seed"], bench["episodes"])
     root = Path(config["output_root"]).resolve()
     root.mkdir(parents=True, exist_ok=True)
@@ -239,7 +250,8 @@ def create_run(config: dict) -> Path:
 
 def execute(config: dict) -> Path:
     python, env = openpi_runtime(config)
-    subprocess.run(["docker", "image", "inspect", config["bench"]["image"]], check=True, stdout=subprocess.DEVNULL)
+    if config["bench"].get("enabled", True):
+        subprocess.run(["docker", "image", "inspect", config["bench"]["image"]], check=True, stdout=subprocess.DEVNULL)
     ensure_inputs(config, python, env)
     data = prepare_data(config)
     run = create_run(config)
@@ -251,16 +263,29 @@ def execute(config: dict) -> Path:
         )
     run_train(config, data, python, env, run)
     run_offline(config, data, python, env, run)
-    step = config["training"]["total_steps"]
-    print(f"Running closed-loop benchmark at step {step}", flush=True)
-    run_bench(
-        config["bench"],
-        python,
-        env,
-        run / f"run-{step}/checkpoints/{step}",
-        run / f"bench/step-{step}",
-        layouts_path=run / "layouts.json",
-    )
+    if config["bench"].get("enabled", True):
+        from .train import ASSET_ID
+
+        step = config["training"]["total_steps"]
+        training = run / f"run-{step}"
+        bench = {key: value for key, value in config["bench"].items() if key != "enabled"}
+        entries = [
+            {
+                "name": "pi05_base",
+                "path": str(Path(config["model"]["base_checkpoint"]).resolve()),
+                "base_norm_stats": str(training / "assets" / ASSET_ID),
+            },
+            {"name": "step-0", "path": str(training / "snapshots/0")},
+            {"name": f"step-{step}", "path": str(training / "checkpoints" / str(step))},
+        ]
+        replay = {
+            "output_root": "outputs/g1_storecups-replay",
+            "model": {"openpi_src": config["model"]["openpi_src"]},
+            "bench": bench,
+            "checkpoints": entries,
+        }
+        (run / "replay.yaml").write_text(yaml.safe_dump(replay, sort_keys=False, allow_unicode=True))
+        evaluate_checkpoints(entries, bench, python, env, run)
     return write_report(config, run)
 
 

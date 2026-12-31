@@ -33,6 +33,7 @@ offline:
   batch_size: 8
 
 bench:
+  enabled: true  # Compare pi05_base, step-0, and final; false runs training and offline evaluation only.
   name: g1_dex1_storecups
   evaluator: examples.g1_storecups_arena.evaluate
   control_hz: 30

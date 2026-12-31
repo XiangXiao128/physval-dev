@@ -5,6 +5,10 @@ import json
 from pathlib import Path
 import shlex
 
+import yaml
+
+from .replay_report import report_checkpoints
+
 from .loss_curve import write_loss_curve
 from .report_common import closed_loop_sections, is_finite_number, publish_report
 from .workflow_bench import ROOT
@@ -42,7 +46,14 @@ def write_report(config: dict, run: Path) -> Path:
     weights = checkpoint.resolve()
     weight_path = weights.relative_to(ROOT) if weights.is_relative_to(ROOT) else weights
     checkpoints = [(f"step-{step}", str(weight_path), Path(f"bench/step-{step}/results.json"))]
-    lines = closed_loop_sections(config["bench"], run, checkpoints)
+    if not config["bench"].get("enabled", True):
+        lines = ["# 策略评估报告", "", "闭环评测已按配置跳过。"]
+    elif (run / "replay.yaml").is_file():
+        entries = yaml.safe_load((run / "replay.yaml").read_text())["checkpoints"]
+        lines = closed_loop_sections(config["bench"], run, report_checkpoints(entries), stage_deltas=True)
+    else:
+        # Historical workflow runs evaluated only the final checkpoint.
+        lines = closed_loop_sections(config["bench"], run, checkpoints)
     lines.extend(
         [
             "",

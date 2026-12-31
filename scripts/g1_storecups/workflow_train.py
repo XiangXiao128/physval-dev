@@ -166,6 +166,7 @@ def run_train(config: dict, data: Path, python: Path, env: dict[str, str], run: 
         training["workers"],
         "--warmup",
         min(total - 1, 100),
+        *(["--save-step-zero"] if config.get("bench", {}).get("enabled", True) else []),
         *(["--tensorboard"] if training.get("tensorboard") else []),
     )
 

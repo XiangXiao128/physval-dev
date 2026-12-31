@@ -4,13 +4,14 @@ output_root: outputs/g1_storecups-replay
 model:
   openpi_src: artifacts/openpi-src
 
-# Point each path at its per-step Orbax directory containing params/ and assets/.
-# The first entry is the baseline. Keep one entry for a single-policy assessment.
-checkpoints:
-  - name: step-300
-    path: outputs/g1_storecups/run-300/checkpoints/300
-  - name: step-10000
-    path: outputs/g1_storecups/run-10000/checkpoints/10000
+# With checkpoints omitted, select the newest completed training run under this root.
+training_output_root: outputs/g1_storecups-workflow
+# To select one or more checkpoints explicitly, uncomment the list and set actual paths.
+# checkpoints:
+#   - name: step-300
+#     path: outputs/g1_storecups/run-300/checkpoints/300
+#   - name: step-10000
+#     path: outputs/g1_storecups/run-10000/checkpoints/10000
 
 bench:
   name: g1_dex1_storecups

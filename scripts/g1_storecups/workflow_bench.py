@@ -172,6 +172,7 @@ def run_bench(
     *,
     evaluator_args: list[str] | None = None,
     layouts_path: Path | None = None,
+    base_norm_stats: Path | None = None,
 ) -> None:
     """Start a private policy server and publish a completed rollout directory atomically."""
     if output.exists():
@@ -204,7 +205,16 @@ def run_bench(
             command.extend(["--layouts", "/results/layouts.json"])
         with policy_log.open("w") as logger, sim_log.open("w") as sim_logger:
             server = subprocess.Popen(
-                [str(python), "-u", "-m", "examples.g1_storecups_arena.serve", str(checkpoint), "--port", str(port)],
+                [
+                    str(python),
+                    "-u",
+                    "-m",
+                    "examples.g1_storecups_arena.serve",
+                    str(checkpoint),
+                    "--port",
+                    str(port),
+                    *(["--base-norm-stats", str(base_norm_stats)] if base_norm_stats else []),
+                ],
                 cwd=ROOT,
                 env={**env, "CUDA_VISIBLE_DEVICES": str(bench["policy_gpu"]), "XLA_PYTHON_CLIENT_PREALLOCATE": "false"},
                 stdout=logger,
@@ -235,3 +245,20 @@ def run_bench(
         if results["mode"] != "policy" or [row["seed"] for row in results["episodes"]] != seeds:
             raise ValueError(f"Incomplete Arena result. See {sim_log}")
         rollout.rename(output)
+
+
+def evaluate_checkpoints(entries: list[dict], bench: dict, python: Path, env: dict[str, str], run: Path) -> None:
+    from examples.g1_storecups_arena.serve import resolve_policy
+
+    policies = [resolve_policy(entry) for entry in entries]
+    for index, (entry, (checkpoint, stats)) in enumerate(zip(entries, policies, strict=True), 1):
+        print(f"Running checkpoint {index}/{len(entries)}: {entry['name']} ({checkpoint})", flush=True)
+        run_bench(
+            bench,
+            python,
+            env,
+            checkpoint,
+            run / f"bench/checkpoint-{index}",
+            layouts_path=run / "layouts.json",
+            base_norm_stats=stats,
+        )

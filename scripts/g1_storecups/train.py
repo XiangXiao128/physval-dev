@@ -260,6 +260,17 @@ def run(args: argparse.Namespace) -> None:
         out_shardings=(state_sharding, replicated),
         donate_argnums=(1,),
     )
+    if args.save_step_zero:
+        import orbax.checkpoint as ocp
+
+        if int(state.step) != 0 or state.ema_params is not None:
+            raise ValueError("Expected a freshly initialized LoRA state before the first update")
+        snapshot = args.output_dir.resolve() / "snapshots/0"
+        snapshot.mkdir(parents=True)
+        normalize.save(snapshot / "assets" / ASSET_ID, norms)
+        with ocp.PyTreeCheckpointer() as checkpointer:
+            checkpointer.save(snapshot / "params", ocp.args.PyTreeSave({"params": state.params}))
+
     iterator = device_batches(torch_loader, data_sharding)
     durations = []
     manager, _ = checkpoints.initialize_checkpoint_dir(
@@ -343,6 +354,7 @@ def run(args: argparse.Namespace) -> None:
         raise FloatingPointError(f"Nonfinite held-out flow loss: {heldout}")
     summary.update(
         checkpoint_restored_step=int(restored.step),
+        completed_at_ns=time.time_ns(),
         changed_adapter_tensor="/".join(map(str, probe_path)),
         validation_examples=args.batch_size,
         validation_flow_loss=heldout,
@@ -361,6 +373,7 @@ def main() -> None:
     parser.add_argument("--gpus", default="1", help="Number of visible GPUs to use, or all (default: 1)")
     parser.add_argument("--save-every", type=int, help="Periodically replace the latest checkpoint during this run")
     parser.add_argument("--steps", type=int, default=300)
+    parser.add_argument("--save-step-zero", action="store_true", help="Keep the initialized inference weights")
     parser.add_argument("--tensorboard", action="store_true", help="Write per-step TensorBoard scalars")
     parser.add_argument("--warmup", type=int, default=100)
     parser.add_argument("--workers", type=int, default=2)

@@ -138,5 +138,7 @@ def test_tensorboard_training_flag(case: dict, tmp_path: Path, monkeypatch: pyte
     spawn = Mock()
     monkeypatch.setattr(stages.subprocess, "run", spawn)
     case["training"]["tensorboard"] = enabled
+    case["bench"] = {"enabled": not enabled}
     stages.run_train(case, Path(case["dataset"]["prepared"]), Path("/venv/python"), {}, tmp_path)
     assert ("--tensorboard" in spawn.call_args.args[0]) is enabled
+    assert ("--save-step-zero" in spawn.call_args.args[0]) is (not enabled)
