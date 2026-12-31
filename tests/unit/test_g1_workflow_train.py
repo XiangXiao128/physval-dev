@@ -4,18 +4,11 @@
 import hashlib
 import json
 from pathlib import Path
-from types import ModuleType
 from unittest.mock import Mock
 
 import pytest
 
-
-@pytest.fixture
-def stages(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2]))
-    from scripts.g1_storecups import workflow_train
-
-    return workflow_train
+from scripts.g1_storecups import workflow_train as stages
 
 
 @pytest.fixture
@@ -55,7 +48,7 @@ def case(tmp_path: Path) -> dict:
     }
 
 
-def test_reuse_validates_dataset_identity_and_source_videos(case: dict, stages: ModuleType) -> None:
+def test_reuse_validates_dataset_identity_and_source_videos(case: dict) -> None:
     dataset = case["dataset"]
     assert stages.prepare_data(case) == Path(dataset["prepared"])
     dataset["split_seed"] += 1
@@ -67,9 +60,7 @@ def test_reuse_validates_dataset_identity_and_source_videos(case: dict, stages: 
         stages.prepare_data(case)
 
 
-def test_missing_prepared_invokes_real_adapter(
-    monkeypatch: pytest.MonkeyPatch, case: dict, stages: ModuleType, tmp_path: Path
-) -> None:
+def test_missing_prepared_invokes_real_adapter(monkeypatch: pytest.MonkeyPatch, case: dict, tmp_path: Path) -> None:
     from shutil import copytree
 
     cached = Path(case["dataset"]["prepared"])
@@ -111,7 +102,6 @@ def test_single_training_run_and_final_evaluation(
     training_mask: str | None,
     offline_mask: str,
     case: dict,
-    stages: ModuleType,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -144,9 +134,7 @@ def test_single_training_run_and_final_evaluation(
 
 
 @pytest.mark.parametrize("enabled", [True, False])
-def test_tensorboard_training_flag(
-    case: dict, stages: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, enabled: bool
-) -> None:
+def test_tensorboard_training_flag(case: dict, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, enabled: bool) -> None:
     spawn = Mock()
     monkeypatch.setattr(stages.subprocess, "run", spawn)
     case["training"]["tensorboard"] = enabled

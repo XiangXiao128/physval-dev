@@ -1,16 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Regression tests for paired validation chunk coverage."""
 
-import importlib.util
-from pathlib import Path
-
 import pytest
 
-_SPEC = importlib.util.spec_from_file_location(
-    "g1_evaluate", Path(__file__).resolve().parents[2] / "scripts/g1_storecups/evaluate.py"
-)
-evaluate = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(evaluate)
+from scripts.g1_storecups import evaluate
 
 
 def test_target_frames_count_once_across_short_and_long_episodes() -> None:

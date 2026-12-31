@@ -9,7 +9,6 @@ from .loss_curve import write_loss_curve
 from .report_common import closed_loop_sections, is_finite_number, publish_report
 from .workflow_bench import ROOT
 
-
 TENSORBOARD_URL = "http://127.0.0.1:6006/"
 
 

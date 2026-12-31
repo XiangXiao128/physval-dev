@@ -126,7 +126,9 @@ def _docker_command(
         "--output",
         "/results/rollout",
     ]
-    keys = ("port", "seed", "episodes", "seconds", "replan") if evaluator_args is None else ("port", "seed")
+    keys = ["port", "seed"]
+    if evaluator_args is None or bench["evaluator"] == STORECUPS_EVALUATOR:
+        keys.extend(("episodes", "seconds", "replan"))
     for key in keys:
         args += [f"--{key}", str(bench[key])]
     return args + (evaluator_args or [])
@@ -188,7 +190,7 @@ def run_bench(
             with socket.socket() as probe:
                 probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
                 probe.bind(("127.0.0.1", port))
-        except (BlockingIOError, OSError) as exc:
+        except OSError as exc:
             raise RuntimeError(f"Policy port {port} is unavailable: {exc}") from exc
         mount = Path(staging).resolve()
         command = _docker_command(bench, mount, name, evaluator_args)

@@ -39,6 +39,17 @@ def storecups_transforms(_model: Any) -> Any:
     return transforms.Group(inputs=[with_image_masks], outputs=[robot_actions])
 
 
+def input_transforms(data_config: Any, norms: dict) -> list[Any]:
+    """Apply the same robot mapping, quantile normalization and model transforms to both splits."""
+    from openpi import transforms
+
+    return [
+        *data_config.data_transforms.inputs,
+        transforms.Normalize(norms, use_quantiles=True),
+        *data_config.model_transforms.inputs,
+    ]
+
+
 def make_config(base_checkpoint: Path, batch_size: int = 8, steps: int = 300, seed: int = 42) -> Any:
     """The same config can be passed to openpi.policies.policy_config.create_trained_policy."""
     from flax import nnx
@@ -165,7 +176,6 @@ def run(args: argparse.Namespace) -> None:
     import jax
     import numpy as np
     from flax import nnx
-    from openpi import transforms
     from openpi.shared import normalize
     from openpi.training import checkpoints, data_loader, sharding
 
@@ -194,14 +204,7 @@ def run(args: argparse.Namespace) -> None:
     raw = StoreCupsDataset(args.data_dir, "train", config.model.action_horizon)
     norms = training_stats(args.data_dir)
     data_config = dataclasses.replace(config.data.create(config.assets_dirs, config.model), norm_stats=norms)
-    dataset = data_loader.TransformedDataset(
-        raw,
-        [
-            *data_config.data_transforms.inputs,
-            transforms.Normalize(norms, use_quantiles=True),
-            *data_config.model_transforms.inputs,
-        ],
-    )
+    dataset = data_loader.TransformedDataset(raw, input_transforms(data_config, norms))
     args.output_dir.mkdir(exist_ok=False, parents=True)
     normalize.save(args.output_dir / "assets" / ASSET_ID, norms)
     mesh = sharding.make_mesh(1)
@@ -317,14 +320,7 @@ def run(args: argparse.Namespace) -> None:
             raise RuntimeError("Restored step or trained adapter weights differ from the saved run")
     # A held-out batch uses the restored parameters and training-only normalization.
     val = StoreCupsDataset(args.data_dir, "val", config.model.action_horizon)
-    val_dataset = data_loader.TransformedDataset(
-        val,
-        [
-            *data_config.data_transforms.inputs,
-            transforms.Normalize(norms, use_quantiles=True),
-            *data_config.model_transforms.inputs,
-        ],
-    )
+    val_dataset = data_loader.TransformedDataset(val, input_transforms(data_config, norms))
     val_sharding = jax.sharding.NamedSharding(init_mesh, jax.sharding.PartitionSpec(sharding.DATA_AXIS))
     val_loader = data_loader.TorchDataLoader(
         val_dataset, args.batch_size, sharding=val_sharding, shuffle=True, seed=args.seed, num_workers=0

@@ -10,7 +10,7 @@ Set the checkpoint names and paths in the [replay configuration](../../configs/e
 uv run python -m scripts.g1_storecups.replay --config configs/experiments/g1_storecups_replay.yaml
 ```
 
-The first entry is the baseline. Both policies run on the same seeded layouts. Keeping just one entry produces a single-policy report. The command prints the Markdown report path under `outputs/g1_storecups-replay/`. [中文操作步骤](WORKFLOW.zh-CN.md#用已有-checkpoint-做闭环对比)
+The first entry is the baseline. Both policies run on the same seeded layouts. Keeping just one entry produces a single-policy report. The command prints the Markdown and HTML report paths under `outputs/g1_storecups-replay/`. [中文操作步骤](WORKFLOW.zh-CN.md#用已有-checkpoint-做闭环对比)
 
 ## Train and evaluate from demonstrations
 
@@ -20,7 +20,7 @@ Run the complete YAML-configured training and evaluation pipeline from the repos
 uv run python -m scripts.g1_storecups.workflow --config configs/experiments/g1_storecups_pi05.yaml
 ```
 
-The command prints the generated Markdown report path. [中文流程与配置](WORKFLOW.zh-CN.md#一条命令生成报告)
+The command prints the generated Markdown and HTML report paths. [中文流程与配置](WORKFLOW.zh-CN.md#一条命令生成报告)
 
 The example YAML sets `training.gpus: all` so the trainer uses all GPUs visible to the process from the first update through the final update. Omit `training.gpus` for one GPU, or set it to a positive integer to request that many visible GPUs. The global batch size must be divisible by the training GPU count. After training, the workflow evaluates the final checkpoint on held-out demonstrations and in IsaacLab-Arena.
 

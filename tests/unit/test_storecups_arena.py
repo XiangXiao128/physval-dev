@@ -1,15 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-import importlib.util
 from pathlib import Path
 
 import pytest
 
 np = pytest.importorskip("numpy")
-spec = importlib.util.spec_from_file_location(
-    "storecups_task", Path(__file__).resolve().parents[2] / "examples/g1_storecups_arena/task.py"
-)
-task = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(task)
+from examples.g1_storecups_arena import task
 
 
 def test_joint_order_and_gripper_units() -> None:

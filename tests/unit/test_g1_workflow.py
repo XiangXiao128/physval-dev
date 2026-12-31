@@ -4,13 +4,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-
-@pytest.fixture
-def workflow(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2]))
-    from scripts.g1_storecups import workflow
-
-    return workflow
+from scripts.g1_storecups import workflow
 
 
 @pytest.mark.parametrize(
@@ -27,7 +21,7 @@ def workflow(monkeypatch: pytest.MonkeyPatch):
         ("bench", "invalid_option", True),
     ],
 )
-def test_config_rejects_invalid_protocol(workflow, tmp_path: Path, section: str, key: str, value: object) -> None:
+def test_config_rejects_invalid_protocol(tmp_path: Path, section: str, key: str, value: object) -> None:
     config = workflow.load_config(workflow.DEFAULT_CONFIG)
     config[section][key] = value
     path = tmp_path / "config.yaml"
@@ -36,7 +30,7 @@ def test_config_rejects_invalid_protocol(workflow, tmp_path: Path, section: str,
         workflow.load_config(path)
 
 
-def test_other_compatible_benchmark_can_be_selected(workflow, tmp_path: Path) -> None:
+def test_other_compatible_benchmark_can_be_selected(tmp_path: Path) -> None:
     config = workflow.load_config(workflow.DEFAULT_CONFIG)
     config["bench"].update(name="variant", evaluator="custom.arena_eval", control_hz=15)
     path = tmp_path / "variant.yaml"
@@ -46,7 +40,7 @@ def test_other_compatible_benchmark_can_be_selected(workflow, tmp_path: Path) ->
 
 @pytest.mark.parametrize("enabled", [True, False])
 def test_workflow_calls_final_checkpoint_and_publishes_config(
-    workflow, tmp_path: Path, monkeypatch, capsys, enabled: bool
+    tmp_path: Path, monkeypatch, capsys, enabled: bool
 ) -> None:
     config = workflow.load_config(workflow.DEFAULT_CONFIG)
     config["training"]["tensorboard"] = enabled
@@ -79,7 +73,7 @@ def test_workflow_calls_final_checkpoint_and_publishes_config(
     assert yaml.safe_load((report.parent / "config.yaml").read_text()) == config
 
 
-def test_failed_download_can_retry_without_publishing_partial_input(workflow, tmp_path, monkeypatch) -> None:
+def test_failed_download_can_retry_without_publishing_partial_input(tmp_path, monkeypatch) -> None:
     destination = tmp_path / "dataset"
 
     def incomplete(args: list, **kwargs) -> None:
@@ -104,7 +98,7 @@ def test_failed_download_can_retry_without_publishing_partial_input(workflow, tm
     assert (destination / "marker").read_text() == "verified"
 
 
-def test_omitted_gpu_selects_one_and_accepts_odd_global_batch(workflow, tmp_path: Path) -> None:
+def test_omitted_gpu_selects_one_and_accepts_odd_global_batch(tmp_path: Path) -> None:
     config = workflow.load_config(workflow.DEFAULT_CONFIG)
     assert config["training"].pop("gpus") == "all"
     config["training"]["batch_size"] = 3
@@ -114,7 +108,7 @@ def test_omitted_gpu_selects_one_and_accepts_odd_global_batch(workflow, tmp_path
 
 
 @pytest.mark.parametrize("invalid", [[-0.01, 0], [0.01], [True, 0], [float("inf"), 0], [0, float("nan")]])
-def test_invalid_layout_range_is_rejected(workflow, tmp_path: Path, invalid: list) -> None:
+def test_invalid_layout_range_is_rejected(tmp_path: Path, invalid: list) -> None:
     config = workflow.load_config(workflow.DEFAULT_CONFIG)
     config["bench"]["layout"]["cup_xy_range_m"] = invalid
     path = tmp_path / "config.yaml"

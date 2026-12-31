@@ -39,8 +39,6 @@ def configure(cfg: Any) -> Any:
     layout = load_layout()
     scene = _settings()
     adapter.configure_cameras(cfg)
-    for camera in adapter.settings():
-        getattr(cfg.scene, camera).update_latest_camera_pose = True
     controls.configure(cfg, scene["controller"])
     hand = cfg.scene.robot.actuators["hands"]
     hand.stiffness *= scene["hand_gain"]

@@ -6,10 +6,11 @@ from pathlib import Path
 
 import pytest
 
+from scripts.g1_storecups.replay_report import write_replay_report
+
 
 @pytest.fixture
-def experiment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[dict, Path]:
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2]))
+def experiment(tmp_path: Path) -> tuple[dict, Path]:
     cfg = {
         "bench": {
             "name": "StoreCups",
@@ -38,8 +39,6 @@ def experiment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[dict, P
 
 
 def test_paired_report_checks_and_explains_model_outcomes(experiment: tuple[dict, Path]) -> None:
-    from scripts.g1_storecups.replay_report import write_replay_report
-
     cfg, run = experiment
     report = write_replay_report(cfg, run).read_text()
     for fragment in (
@@ -64,8 +63,6 @@ def test_paired_report_checks_and_explains_model_outcomes(experiment: tuple[dict
 
 
 def test_single_checkpoint_report(experiment: tuple[dict, Path]) -> None:
-    from scripts.g1_storecups.replay_report import write_replay_report
-
     cfg, run = experiment
     cfg["checkpoints"][0]["name"] = "<script>alert(1)</script>"
     cfg["checkpoints"].pop()
@@ -80,8 +77,6 @@ def test_single_checkpoint_report(experiment: tuple[dict, Path]) -> None:
 
 @pytest.mark.parametrize("defect", ["different_layout", "seed_order", "hold", "failed_early", "bad_rate", "partial"])
 def test_invalid_results_do_not_publish_report(experiment: tuple[dict, Path], defect: str) -> None:
-    from scripts.g1_storecups.replay_report import write_replay_report
-
     cfg, run = experiment
     source = run / "bench/checkpoint-2/results.json"
     data = json.loads(source.read_text())
@@ -124,8 +119,6 @@ def configure_four_object_results(config: dict, run: Path, mode: str) -> dict:
 
 @pytest.mark.parametrize("mode", ["fixed", "random"])
 def test_paired_calibrated_scene_report(experiment: tuple[dict, Path], mode: str) -> None:
-    from scripts.g1_storecups.replay_report import write_replay_report
-
     config, run = experiment
     plan = configure_four_object_results(config, run, mode)
     text = write_replay_report(config, run).read_text()
@@ -156,8 +149,6 @@ def test_paired_calibrated_scene_report(experiment: tuple[dict, Path], mode: str
     ],
 )
 def test_rejects_unpaired_or_mislabelled_three_cup_results(experiment: tuple[dict, Path], defect: str) -> None:
-    from scripts.g1_storecups.replay_report import write_replay_report
-
     cfg, run = experiment
     plan = configure_four_object_results(cfg, run, "random")
     manifest = run / "layouts.json"
@@ -200,8 +191,6 @@ def test_rejects_unpaired_or_mislabelled_three_cup_results(experiment: tuple[dic
 
 
 def test_unversioned_archives_and_custom_evaluators(experiment: tuple[dict, Path]) -> None:
-    from scripts.g1_storecups.replay_report import write_replay_report
-
     cfg, run = experiment
     assert "历史两杯一架" in write_replay_report(cfg, run).read_text()
     for source in (run / "bench").glob("*/results.json"):
@@ -217,8 +206,6 @@ def test_unversioned_archives_and_custom_evaluators(experiment: tuple[dict, Path
 
 
 def test_new_config_cannot_publish_legacy_results(experiment: tuple[dict, Path]) -> None:
-    from scripts.g1_storecups.replay_report import write_replay_report
-
     cfg, run = experiment
     cfg["bench"]["layout"] = {"mode": "fixed"}
     with pytest.raises(ValueError, match="layouts.json"):

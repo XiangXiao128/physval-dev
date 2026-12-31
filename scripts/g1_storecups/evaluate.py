@@ -75,7 +75,7 @@ def evaluate(args: argparse.Namespace) -> dict:
     from openpi.shared import normalize
 
     from prepare import StoreCupsDataset
-    from train import ASSET_ID, make_config
+    from train import ACTION_WIDTH, ASSET_ID, input_transforms, make_config
 
     if args.batch_size <= 0:
         raise ValueError("batch_size must be positive")
@@ -87,9 +87,7 @@ def evaluate(args: argparse.Namespace) -> dict:
     stats_path = checkpoint / "assets" / ASSET_ID
     stats = normalize.load(stats_path)
     dc = config.data.create(config.assets_dirs, config.model)
-    adapt = transforms.compose(
-        [*dc.data_transforms.inputs, transforms.Normalize(stats, use_quantiles=True), *dc.model_transforms.inputs]
-    )
+    adapt = transforms.compose(input_transforms(dc, stats))
     unscale = transforms.Unnormalize({"actions": stats["actions"]}, use_quantiles=True)
 
     @jax.jit
@@ -116,7 +114,7 @@ def evaluate(args: argparse.Namespace) -> dict:
         inputs.extend([inputs[-1]] * (args.batch_size - len(inputs)))
         batch = jax.tree.map(lambda *xs: np.stack(xs), *inputs)
         loss, actions = jax.device_get(predict(params, batch, jax.random.fold_in(seed, offset)))
-        pred = unscale({"actions": actions[: len(raw), :, :16]})["actions"]
+        pred = unscale({"actions": actions[: len(raw), :, :ACTION_WIDTH]})["actions"]
         err = np.abs(pred - truth)
         for n, (episode, _, valid) in enumerate(batch_windows):
             real = err[n, :valid]
@@ -152,7 +150,7 @@ def evaluate(args: argparse.Namespace) -> dict:
             "anchors": len(starts),
             "target_frames": len(ds),
             "flow_loss_dimensions": config.model.action_dim,
-            "physical_action_dimensions": 16,
+            "physical_action_dimensions": ACTION_WIDTH,
         },
         "episodes": episodes,
     }

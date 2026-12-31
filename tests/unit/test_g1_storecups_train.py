@@ -1,15 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Contracts for the StoreCups training/timing adapter without accelerator dependencies."""
 
-import importlib.util
-from pathlib import Path
-
 import pytest
 
-_PATH = Path(__file__).resolve().parents[2] / "scripts/g1_storecups/train.py"
-_SPEC = importlib.util.spec_from_file_location("g1_storecups_train", _PATH)
-train = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(train)
+from scripts.g1_storecups import train
 
 
 def test_projection_drops_compilation_and_measures_every_post_warmup_update() -> None:
@@ -62,13 +56,12 @@ def test_invalid_gpu_selection_raises_before_starting_jax(request_value: int | s
         train.select_gpu_visibility(request_value, env)
 
 
-def test_training_batches_span_epochs_and_split_on_available_devices(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_training_batches_span_epochs_and_split_on_available_devices() -> None:
     from types import SimpleNamespace
 
     jax = pytest.importorskip("jax")
     np = pytest.importorskip("numpy")
     pytest.importorskip("openpi.models.model")
-    monkeypatch.syspath_prepend(str(_PATH.parent))
     devices = jax.devices("cpu")
     shape = (2 * len(devices), 1)
     mesh = jax.sharding.Mesh(np.asarray(devices), ("batch",))

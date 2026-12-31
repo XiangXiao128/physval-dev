@@ -49,6 +49,15 @@ def observation(
     return {"state": to_policy(q), "image": images, "prompt": PROMPT}
 
 
+def infer_actions(policy: Any, obs: dict, min_rows: int = 1) -> np.ndarray:
+    chunk = np.asarray(policy.infer(obs)["actions"])
+    if chunk.ndim != 2 or chunk.shape[1] != 16 or len(chunk) < min_rows or not np.isfinite(chunk).all():
+        raise ValueError(
+            f"Expected a finite policy chunk with at least {min_rows} rows and 16 columns, got {chunk.shape}"
+        )
+    return chunk
+
+
 def save_frame(path: Path, images: dict[str, np.ndarray]) -> None:
     from PIL import Image
 
@@ -113,9 +122,7 @@ def rollout(args: argparse.Namespace, env: Any, plan: dict) -> None:
             if steps == 0:
                 for name, image in obs["image"].items():
                     Image.fromarray(image).save(args.output / f"seed-{seed}-{name}.png")
-            actions = start[None, :] if args.smoke else np.asarray(policy.infer(obs)["actions"])
-            if actions.ndim != 2 or actions.shape[1] != 16 or not len(actions) or not np.isfinite(actions).all():
-                raise ValueError(f"Expected a finite [horizon, 16] action chunk, got {actions.shape}")
+            actions = start[None, :] if args.smoke else infer_actions(policy, obs)
             for offset, action in enumerate(actions[: args.replan]):
                 if frames is not None and steps % 2 == 0:
                     images = rgb if offset == 0 else camera_images(env.unwrapped.scene, profile.transform_rgb)

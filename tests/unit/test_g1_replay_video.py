@@ -37,7 +37,7 @@ def test_record_uses_saved_layout_and_reports_rerun_outcomes(tmp_path: Path, mon
 
     def fake_run(bench, python, env, checkpoint, target, evaluator_args, layouts_path):
         assert bench["seed"] == 13 and bench["episodes"] == 1
-        assert "--record-frames" in evaluator_args
+        assert evaluator_args == ["--record-frames"]
         assert json.loads(layouts_path.read_text()) == dict(plan, episodes=plan["episodes"][1:])
         target.mkdir()
         row = dict(plan["episodes"][1], success=True, steps=5)

@@ -12,10 +12,11 @@ from typing import Any
 import numpy as np
 
 from . import task
-from .evaluate import camera_rgb, observation
+from .evaluate import camera_rgb, infer_actions, observation
 from .environment import arena_environment, reset_and_refresh
 from .fetch_robot import ROBOT
-from .episode0.layouts import OBJECTS
+from .episode0.profile import transform_rgb
+from .episode0.layouts import OBJECTS, make_plan
 
 REPLAN = 5
 
@@ -34,23 +35,14 @@ def load_inputs(path: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
 
 
 def policy_actions(policy: Any, env: Any, ids: list[int]) -> Iterator[np.ndarray]:
-    from .episode0.profile import transform_rgb
-
     while True:
         obs = observation(env, ids, rgb_transform=transform_rgb)
-        chunk = np.asarray(policy.infer(obs)["actions"])
-        if chunk.ndim != 2 or chunk.shape[1] != 16 or len(chunk) < REPLAN or not np.isfinite(chunk).all():
-            raise ValueError(
-                f"Expected a finite policy chunk with at least {REPLAN} rows and 16 columns, got {chunk.shape}"
-            )
-        yield from chunk[:REPLAN]
+        yield from infer_actions(policy, obs, min_rows=REPLAN)[:REPLAN]
 
 
 def rollout(args: argparse.Namespace, env: Any, states: np.ndarray, actions: np.ndarray) -> None:
     import torch
     from PIL import Image
-
-    from .episode0.profile import transform_rgb
 
     base = env.unwrapped
     scene = base.scene
@@ -118,15 +110,13 @@ def main() -> None:
     if args.output.exists():
         raise FileExistsError(args.output)
 
-    from .episode0 import profile
-
-    layout = profile.load_layout()
+    fixed_xy = make_plan({"mode": "fixed"}, args.seed, 1)["episodes"][0]["start_xy"]
     with arena_environment(
         args.robot,
         args.seed,
         args.device,
         (args.steps + 60) / 30,
-        layout_for_seed=lambda _: [*layout["xy"][:2], layout["cup_c_xy"], layout["xy"][2]],
+        layout_for_seed=lambda _: fixed_xy,
         start=states[0],
         body_start=dict(zip(task.BODY_START, map(float, lower[0]), strict=True)),
         terminate_on_success=False,

@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Exercise the G1 bench orchestration without Docker, GPUs, or a trained model."""
 
-import importlib
 import json
 import os
 from pathlib import Path
@@ -12,15 +11,15 @@ from types import ModuleType
 
 import pytest
 
+from scripts.g1_storecups import workflow_bench
+
 
 @pytest.fixture
 def bench_module(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "scripts/g1_storecups"))
-    module = importlib.import_module("workflow_bench")
-    monkeypatch.setattr(module, "ROOT", tmp_path)
-    monkeypatch.setattr(module, "ASSETS", tmp_path / "assets")
+    monkeypatch.setattr(workflow_bench, "ROOT", tmp_path)
+    monkeypatch.setattr(workflow_bench, "ASSETS", tmp_path / "assets")
     (tmp_path / "robot.usd").touch()
-    return module
+    return workflow_bench
 
 
 def _config(port: int) -> dict:
@@ -125,3 +124,20 @@ def test_policy_crash_is_reported_without_waiting_for_timeout(bench_module: Modu
         process.wait()
         with pytest.raises(RuntimeError, match="exited with code 3"):
             bench_module._wait_for_policy(process, 0, tmp_path / "policy.log")
+
+
+@pytest.mark.parametrize(
+    "evaluator, extra, expected",
+    [
+        (
+            workflow_bench.STORECUPS_EVALUATOR,
+            ["--record-frames"],
+            ["--episodes", "2", "--seconds", "1", "--replan", "4", "--record-frames"],
+        ),
+        ("custom.evaluator", ["--mode", "demo"], ["--mode", "demo"]),
+    ],
+)
+def test_recording_and_custom_evaluator_arguments(bench_module, tmp_path, evaluator, extra, expected) -> None:
+    bench = dict(_config(8310), evaluator=evaluator)
+    command = bench_module._docker_command(bench, tmp_path, "test", extra)
+    assert command[command.index("--seed") + 2 :] == expected

@@ -1,16 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 """Exercise host-to-device placement on a JAX mesh."""
 
-from pathlib import Path
-
 import pytest
 
+from scripts.g1_storecups.device_transfer import from_host
 
-def test_batch_transfer_preserves_numpy_values(monkeypatch: pytest.MonkeyPatch) -> None:
+
+def test_batch_transfer_preserves_numpy_values() -> None:
     jax = pytest.importorskip("jax")
     np = pytest.importorskip("numpy")
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "scripts/g1_storecups"))
-    from device_transfer import from_host
 
     cpu_devices = np.asarray(jax.devices("cpu"))
     mesh = jax.sharding.Mesh(cpu_devices, ("batch",))

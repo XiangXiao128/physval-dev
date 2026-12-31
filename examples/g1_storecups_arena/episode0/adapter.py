@@ -25,6 +25,7 @@ def configure_cameras(cfg: Any) -> None:
         sensor = getattr(cfg.scene, name)
         if not sensor.prim_path.endswith(f"/{cam['parent']}/{name}"):
             raise ValueError(f"Unexpected camera mount for {name}: {sensor.prim_path}")
+        sensor.update_latest_camera_pose = True
         sensor.offset.pos = tuple(cam["pos"])
         sensor.offset.rot = tuple(cam["rot_xyzw"])
         sensor.offset.convention = "ros"

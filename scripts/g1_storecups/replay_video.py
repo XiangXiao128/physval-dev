@@ -83,7 +83,6 @@ def record(run: Path, seed: int, output: Path) -> Path:
     plan = dict(plan, episodes=[plan["episodes"][position]])
     manifest = output / "layouts.json"
     manifest.write_text(json.dumps(plan, indent=2) + "\n")
-    args = ["--record-frames", "--episodes", "1", "--seconds", str(bench["seconds"]), "--replan", str(bench["replan"])]
     policies = []
     for index, (entry, checkpoint, original) in enumerate(zip(entries, checkpoints, originals, strict=True), 1):
         target = output / f"checkpoint-{index}"
@@ -93,7 +92,7 @@ def record(run: Path, seed: int, output: Path) -> Path:
             env,
             checkpoint,
             target,
-            evaluator_args=args,
+            evaluator_args=["--record-frames"],
             layouts_path=manifest,
         )
         (recorded,) = read_policy_results(target / "results.json", range(seed, seed + 1), horizon, True, plan)

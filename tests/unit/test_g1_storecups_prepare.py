@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 import json
 import pickle
-import sys
 from fractions import Fraction
 from pathlib import Path
 
@@ -12,8 +11,7 @@ pa = pytest.importorskip("pyarrow")
 pq = pytest.importorskip("pyarrow.parquet")
 av = pytest.importorskip("av")
 pytest.importorskip("PIL")
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/g1_storecups"))
-from prepare import CAMERAS, GROUP_WIDTHS, JOINT_GROUPS, StoreCupsDataset, prepare
+from scripts.g1_storecups.prepare import CAMERAS, GROUP_WIDTHS, JOINT_GROUPS, StoreCupsDataset, prepare
 
 
 def write_example_source(source: Path) -> None:
