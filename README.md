@@ -2,6 +2,50 @@
 
 本仓库用宇树 G1_Dex1_StoreCups 示范对原版 π0.5 做 LoRA 微调，并在 IsaacLab-Arena 的 G1-29 + Dex1 收杯场景中评测策略。已有两份 StoreCups 权重时，可以直接从闭环对比开始。
 
+## 代码结构
+
+```text
+physval-dev/
+├── configs/experiments/           训练与闭环复评的 YAML 配置
+├── scripts/g1_storecups/          数据导入、微调、离线验证、仿真调度与报告
+├── examples/g1_storecups_arena/   IsaacLab-Arena 场景、策略服务与闭环执行
+│   └── episode0/                 示范 0 的相机标定、桌面与道具几何、初始布局
+├── tests/unit/                   数据、训练、仿真判据、报告与录像的单元测试
+├── tests/contract/               验证命令行和配置可在无 GPU 环境加载
+├── .github/workflows/ci.yml       持续集成
+├── pyproject.toml                Python 依赖和工具配置
+└── uv.lock                       锁定的依赖版本
+```
+
+两个 `evaluate.py` 的输入不同。训练端读取留出的实拍示范，计算动作误差和 flow loss；仿真端读取实时相机图像与关节状态，执行策略动作并记录每回合是否成功。[离线验证](scripts/g1_storecups/evaluate.py) · [闭环执行](examples/g1_storecups_arena/evaluate.py)
+
+本地的 `artifacts/` 用于存放数据集、基础权重、OpenPI 和机器人资产，`outputs/` 用于存放训练出的 checkpoint、评测报告和视频。这两个目录的内容均由下载或运行生成。
+
+## 三个入口的输入与输出
+
+| 入口 | 输入 | 输出 |
+|---|---|---|
+| [workflow.py](scripts/g1_storecups/workflow.py) · 从示范开始训练 | [训练 YAML](configs/experiments/g1_storecups_pi05.yaml) 指定 StoreCups 数据集、`pi05_base`、训练参数和仿真 bench | 最终 checkpoint、训练 loss 曲线、留出集指标、逐回合闭环结果，以及汇总这些结果的 `REPORT.md` |
+| [replay.py](scripts/g1_storecups/replay.py) · 评测已有权重 | [回放 YAML](configs/experiments/g1_storecups_replay.yaml) 指定一份或两份 checkpoint 和仿真 bench | `layouts.json`、每份权重的 `results.json` 和 `REPORT.md`；双权重报告另列同布局成功率差及逐场景对比 |
+| [replay_video.py](scripts/g1_storecups/replay_video.py) · 并排查看一个场景 | `--run` 指向已完成的双权重回放目录，原配置中的两份权重须可读取；`--seed` 选该次评测中的种子，`--output` 指定新目录 | `seed-<种子>-checkpoints.mp4` 并排显示两份策略的头部和双腕视角，`comparison.json` 记录原评测与重录结果 |
+
+## 从数据导入到评估报告
+
+```mermaid
+flowchart TD
+    data["StoreCups 示范：Parquet 与三路相机视频"] --> prepare["prepare.py：按完整示范划分数据"]
+    prepare -->|训练集| train["train.py：LoRA 微调"]
+    base["原版 π0.5 基础权重"] --> train
+    train --> ckpt["最终 checkpoint"]
+    prepare -->|验证集| offline["离线验证：flow loss、手臂和夹爪 MAE"]
+    ckpt --> offline
+    ckpt --> sim["闭环评测：观测 → 策略动作 → 新观测"]
+    layout["bench 配置 → 逐种子布局 layouts.json"] --> sim
+    train -->|逐步训练日志| report["workflow 报告：REPORT.md"]
+    offline -->|留出集指标| report
+    sim -->|逐场景结果与成功率| report
+```
+
 ## 克隆 dev 并准备环境
 
 使用支持 RTX 渲染的 NVIDIA GPU Linux 主机，准备 Git、Python 3.12、uv 和可使用 GPU 的 Docker。克隆源码并安装仓库的轻量依赖：
@@ -53,7 +97,9 @@ checkpoints:
 uv run --frozen python -m scripts.g1_storecups.replay --config configs/experiments/g1_storecups_replay.yaml
 ```
 
-第一项是基线。两份权重共用示范 0 标定的三杯一架场景及运行目录里的 `layouts.json`。默认使用种子 42–61，各初始物体的 XY 独立扰动 ±2 cm，每回合最多 60 秒。把 `bench.layout.mode` 改为 `fixed` 即可固定到实拍初态；`cup_xy_range_m` 与 `rack_xy_range_m` 分别控制杯和架的扰动范围。[布局配置示例](examples/g1_storecups_arena/README.md#yaml-控制回合布局)终端会打印报告路径，默认是 `outputs/g1_storecups-replay/<运行编号>/REPORT.md`，闭环汇总表和逐场景表与微调报告相同。双权重对比还会给出成功率差（百分点）及各模型独自成功的场景数。[中文操作手册](scripts/g1_storecups/WORKFLOW.zh-CN.md) · [开发与单元测试](CONTRIBUTING.md)
+第一项是基线。两份权重共用示范 0 标定的三杯一架场景及运行目录里的 `layouts.json`。默认使用种子 42–61，各初始物体的 XY 独立扰动 ±2 cm，每回合最多 60 秒。把 `bench.layout.mode` 改为 `fixed` 即可固定到实拍初态；`cup_xy_range_m` 与 `rack_xy_range_m` 分别控制杯和架的扰动范围。[布局配置示例](examples/g1_storecups_arena/README.md#yaml-控制回合布局)
+
+终端会打印报告路径，默认是 `outputs/g1_storecups-replay/<运行编号>/REPORT.md`，闭环汇总表和逐场景表与微调报告相同。双权重对比还会给出成功率差（百分点）及各模型独自成功的场景数。[中文操作手册](scripts/g1_storecups/WORKFLOW.zh-CN.md) · [开发与单元测试](CONTRIBUTING.md)
 
 要并排查看某个种子的两个 checkpoint，用评测报告所在目录和一个新输出目录重新录制。生成的 MP4 左右顺序与 YAML 相同，每侧显示头部和双腕视角。原评测和重录的结果分别保存在输出的 `comparison.json` 中。
 
