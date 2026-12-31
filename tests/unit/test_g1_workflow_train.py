@@ -130,6 +130,7 @@ def test_single_training_run_and_final_evaluation(
     assert train.kwargs["env"].get("CUDA_VISIBLE_DEVICES") == training_mask
     assert evaluate.kwargs["env"]["CUDA_VISIBLE_DEVICES"] == offline_mask
     cmd, test = train.args[0], evaluate.args[0]
+    assert "--tensorboard" not in cmd
     assert Path(cmd[1]).name == "train.py"
     assert cmd[cmd.index("--gpus") + 1] == str(1 if gpus is None else gpus)
     assert cmd[cmd.index("--steps") + 1] == "25"
@@ -140,3 +141,14 @@ def test_single_training_run_and_final_evaluation(
     assert test[test.index("--checkpoint") + 1] == str(tmp_path / "run-25/checkpoints/25")
     assert test[test.index("--seed") + 1] == "725"
     assert test[test.index("--output") + 1] == str(tmp_path / "heldout/step-25.json")
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_tensorboard_training_flag(
+    case: dict, stages: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, enabled: bool
+) -> None:
+    spawn = Mock()
+    monkeypatch.setattr(stages.subprocess, "run", spawn)
+    case["training"]["tensorboard"] = enabled
+    stages.run_train(case, Path(case["dataset"]["prepared"]), Path("/venv/python"), {}, tmp_path)
+    assert ("--tensorboard" in spawn.call_args.args[0]) is enabled

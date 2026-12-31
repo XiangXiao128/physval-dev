@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import nullcontext
 import dataclasses
 import functools
 import importlib.util
@@ -158,6 +159,9 @@ def run(args: argparse.Namespace) -> None:
     selection = select_gpu_visibility(args.gpus, dict(os.environ))
     if "CUDA_VISIBLE_DEVICES" in selection:
         os.environ["CUDA_VISIBLE_DEVICES"] = selection["CUDA_VISIBLE_DEVICES"]
+    if args.tensorboard:
+        from torch.utils.tensorboard import SummaryWriter
+
     import jax
     import numpy as np
     from flax import nnx
@@ -258,7 +262,15 @@ def run(args: argparse.Namespace) -> None:
     manager, _ = checkpoints.initialize_checkpoint_dir(
         args.output_dir / "checkpoints", keep_period=None, overwrite=False, resume=False
     )
-    with manager, (args.output_dir / "steps.jsonl").open("x", buffering=1) as log:
+    with (
+        manager,
+        (args.output_dir / "steps.jsonl").open("x", buffering=1) as log,
+        (
+            SummaryWriter(log_dir=str(args.output_dir / "tensorboard"), flush_secs=5)
+            if args.tensorboard
+            else nullcontext()
+        ) as writer,
+    ):
         for step in range(1, args.steps + 1):
             started = time.monotonic()
             batch = next(iterator)
@@ -271,6 +283,10 @@ def run(args: argparse.Namespace) -> None:
             durations.append(time.monotonic() - started)
             record = {"step": step, "seconds": durations[-1], **metrics}
             print(json.dumps(record), file=log)
+            if writer is not None:
+                for key, value in record.items():
+                    if key != "step":
+                        writer.add_scalar(f"train/{key}", value, global_step=step)
             if step == 1 or step % 10 == 0:
                 print(json.dumps(record), flush=True)
             if step == args.steps or (args.save_every and step % args.save_every == 0):
@@ -349,6 +365,7 @@ def main() -> None:
     parser.add_argument("--gpus", default="1", help="Number of visible GPUs to use, or all (default: 1)")
     parser.add_argument("--save-every", type=int, help="Periodically replace the latest checkpoint during this run")
     parser.add_argument("--steps", type=int, default=300)
+    parser.add_argument("--tensorboard", action="store_true", help="Write per-step TensorBoard scalars")
     parser.add_argument("--warmup", type=int, default=100)
     parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--seed", type=int, default=42)

@@ -41,6 +41,7 @@ GIT_LFS_SKIP_SMUDGE=1 git clone https://github.com/Physical-Intelligence/openpi.
 GIT_LFS_SKIP_SMUDGE=1 git -C artifacts/openpi-src checkout --detach 215abfb217dbac7d5f1273282331b9b1866c0479
 GIT_LFS_SKIP_SMUDGE=1 uv sync --project artifacts/openpi-src --python 3.12 \
   --frozen --no-dev --no-install-package mujoco
+uv pip install --python artifacts/openpi-src/.venv/bin/python tensorboard==2.20.0
 ```
 
 Install the tokenizer under the cache of the selected OpenPI checkout. The CUDA 12.9 assembler supplied by the lockfile supports the RTX PRO 5000 Blackwell. The tokenizer is shared by training and inference.

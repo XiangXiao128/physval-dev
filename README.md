@@ -79,6 +79,16 @@ uv run --frozen python -m scripts.g1_storecups.workflow --config configs/experim
 
 命令按完整示范划分训练集和验证集，训练后用最终权重完成离线验证和闭环评测。微调报告内嵌逐步训练 loss 曲线，链接原始日志，并列出留出集的 flow loss、手臂和夹爪 MAE。默认报告在 `outputs/g1_storecups-workflow/<运行编号>/REPORT.md`，最终权重在同一运行目录的 `run-10000/checkpoints/10000/`。默认每 500 步保存一次，并保留最新 checkpoint。若要自行生成两份可对比的权重，可分别用两个训练配置运行，例如将 `training.total_steps` 分别设为 300 和 10000，再使用各自运行目录下的最终权重。
 
+### 在 TensorBoard 查看实时训练指标
+
+默认训练配置启用 `training.tensorboard: true`。启动 workflow 后，在训练机的仓库根目录另开终端运行以下命令，然后打开 `http://127.0.0.1:6006`，在 Scalars 中按运行编号选择曲线。
+
+```bash
+artifacts/openpi-src/.venv/bin/tensorboard --logdir outputs/g1_storecups-workflow --host 127.0.0.1 --port 6006
+```
+
+每次更新记录 `train/loss`、`train/grad_norm`、`train/param_norm` 和 `train/seconds`，事件文件写在该次运行的 `run-<步数>/tensorboard/`。设置为 `false` 或省略该字段时，仅保留原有训练日志。已有 OpenPI 环境可用 `uv pip install --python artifacts/openpi-src/.venv/bin/python tensorboard==2.20.0` 补装依赖。若在远程机器训练，可在自己电脑上用 `ssh -L 6006:127.0.0.1:6006 用户名@训练机` 转发页面。
+
 ## 用两份已有 checkpoint 做闭环对比
 
 只做回放时，只需上述 OpenPI 和仿真环境，以及两份已微调的 StoreCups 权重。仿真会实时生成观测，可跳过训练数据和基础模型的下载。

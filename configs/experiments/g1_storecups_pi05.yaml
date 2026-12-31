@@ -26,6 +26,7 @@ training:
   workers: 2
   runtime: auto
   save_every: 500
+  tensorboard: true  # Stream per-step scalar events to run-<steps>/tensorboard/.
 
 offline:
   seed: 723
