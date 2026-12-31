@@ -3,6 +3,7 @@
 
 import json
 import re
+import shlex
 from pathlib import Path
 
 import pytest
@@ -72,6 +73,26 @@ def test_reports_final_checkpoint_on_all_training_devices(experiment: tuple[dict
     (image,) = re.findall(r"!\[[^\]]*\]\(([^)]+)\)", contents)
     assert (root / image).stat().st_size > 0
     assert "comparison.json" not in contents
+    assert "TensorBoard" not in contents
+
+
+def test_tensorboard_report_command_handles_custom_paths(experiment: tuple[dict, Path]) -> None:
+    config, run = experiment
+    config["training"]["tensorboard"] = True
+    source = run / "OpenPI user's checkout"
+    config["model"]["openpi_src"] = str(source)
+    text = report.write_report(config, run).read_text()
+    command = re.search(r"```bash\n(.*?)\n```", text).group(1)
+    assert shlex.split(command) == [
+        str(source / ".venv/bin/tensorboard"),
+        "--logdir",
+        str(run / "run-4/tensorboard"),
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "6006",
+    ]
+    assert "[打开 TensorBoard](http://127.0.0.1:6006/)" in text
 
 
 def test_shared_closed_loop_tables(experiment: tuple[dict, Path]) -> None:

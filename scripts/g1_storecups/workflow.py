@@ -24,7 +24,7 @@ import yaml
 from examples.g1_storecups_arena.episode0.layouts import DEFAULT_LAYOUT, make_plan
 from examples.g1_storecups_arena.fetch_robot import ROBOT
 from scripts.g1_storecups.workflow_bench import ROOT, STORECUPS_EVALUATOR, run_bench
-from scripts.g1_storecups.workflow_report import write_report
+from scripts.g1_storecups.workflow_report import TENSORBOARD_URL, tensorboard_command, write_report
 from scripts.g1_storecups.workflow_train import openpi_runtime, prepare_data, run_offline, run_train
 
 DEFAULT_CONFIG = ROOT / "configs/experiments/g1_storecups_pi05.yaml"
@@ -244,6 +244,11 @@ def execute(config: dict) -> Path:
     data = prepare_data(config)
     run = create_run(config)
     print(f"Training and evaluation directory: {run}", flush=True)
+    if config["training"].get("tensorboard"):
+        print(
+            f"在训练机的另一个终端启动 TensorBoard：\n{tensorboard_command(config, run)}\n查看地址：{TENSORBOARD_URL}",
+            flush=True,
+        )
     run_train(config, data, python, env, run)
     run_offline(config, data, python, env, run)
     step = config["training"]["total_steps"]

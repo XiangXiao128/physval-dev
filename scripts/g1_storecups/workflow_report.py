@@ -3,10 +3,20 @@
 
 import json
 from pathlib import Path
+import shlex
 
 from .loss_curve import write_loss_curve
 from .report_common import closed_loop_sections, is_finite_number, publish_report
 from .workflow_bench import ROOT
+
+
+TENSORBOARD_URL = "http://127.0.0.1:6006/"
+
+
+def tensorboard_command(config: dict, run: Path) -> str:
+    executable = (ROOT / config["model"]["openpi_src"]).resolve() / ".venv/bin/tensorboard"
+    logdir = run.resolve() / f"run-{config['training']['total_steps']}" / "tensorboard"
+    return shlex.join([str(executable), "--logdir", str(logdir), "--host", "127.0.0.1", "--port", "6006"])
 
 
 def write_report(config: dict, run: Path) -> Path:
@@ -57,6 +67,22 @@ def write_report(config: dict, run: Path) -> Path:
         )
     else:
         lines.append("本次运行未提供 `steps.jsonl`，训练 loss 曲线不可用。")
+
+    if config["training"].get("tensorboard"):
+        lines.extend(
+            [
+                "",
+                "### TensorBoard",
+                "",
+                "在训练机的另一个终端运行以下命令，查看本次训练的指标。",
+                "",
+                "```bash",
+                tensorboard_command(config, run),
+                "```",
+                "",
+                f"[打开 TensorBoard]({TENSORBOARD_URL})",
+            ]
+        )
 
     loss_cell = "—" if loss is None else f"{loss:.4f}"
     lines.extend(

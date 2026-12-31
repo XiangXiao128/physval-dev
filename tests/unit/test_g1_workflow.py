@@ -44,15 +44,26 @@ def test_other_compatible_benchmark_can_be_selected(workflow, tmp_path: Path) ->
     assert workflow.load_config(path)["bench"] == config["bench"]
 
 
-def test_workflow_calls_final_checkpoint_and_publishes_config(workflow, tmp_path: Path, monkeypatch) -> None:
+@pytest.mark.parametrize("enabled", [True, False])
+def test_workflow_calls_final_checkpoint_and_publishes_config(
+    workflow, tmp_path: Path, monkeypatch, capsys, enabled: bool
+) -> None:
     config = workflow.load_config(workflow.DEFAULT_CONFIG)
+    config["training"]["tensorboard"] = enabled
     config["output_root"] = str(tmp_path)
     monkeypatch.setattr(workflow.subprocess, "run", lambda *args, **kwargs: None)
     monkeypatch.setattr(workflow, "openpi_runtime", lambda cfg: (Path("python"), {}))
     monkeypatch.setattr(workflow, "ensure_inputs", lambda *args: None)
     monkeypatch.setattr(workflow, "prepare_data", lambda cfg: tmp_path / "prepared")
     calls = []
-    monkeypatch.setattr(workflow, "run_train", lambda *args: calls.append("train"))
+
+    def train(config, data, python, env, run):
+        stdout = capsys.readouterr().out
+        assert (workflow.TENSORBOARD_URL in stdout) is enabled
+        assert (workflow.tensorboard_command(config, run) in stdout) is enabled
+        calls.append("train")
+
+    monkeypatch.setattr(workflow, "run_train", train)
     monkeypatch.setattr(workflow, "run_offline", lambda *args: calls.append("offline"))
 
     def simulate(bench: dict, python: Path, env: dict, checkpoint: Path, output: Path, *, layouts_path: Path) -> None:

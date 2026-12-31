@@ -81,7 +81,7 @@ uv run --frozen python -m scripts.g1_storecups.workflow --config configs/experim
 
 ### 在 TensorBoard 查看实时训练指标
 
-默认训练配置启用 `training.tensorboard: true`。启动 workflow 后，在训练机的仓库根目录另开终端运行以下命令，然后打开 `http://127.0.0.1:6006`，在 Scalars 中按运行编号选择曲线。
+默认训练配置启用 `training.tensorboard: true`。微调开始前，workflow 会打印本次运行专用的启动命令和查看地址，最终的 `REPORT.md` 也会在「TensorBoard」小节保存两者。要同时浏览多次运行，在训练机的仓库根目录另开终端运行以下命令，然后打开 `http://127.0.0.1:6006`，在 Scalars 中按运行编号选择曲线。
 
 ```bash
 artifacts/openpi-src/.venv/bin/tensorboard --logdir outputs/g1_storecups-workflow --host 127.0.0.1 --port 6006
