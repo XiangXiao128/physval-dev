@@ -9,6 +9,8 @@ from typing import Any
 
 import numpy as np
 
+from scripts.g1_storecups.prepare import policy_image
+
 from .environment import arena_environment, reset_and_refresh
 from .episode0 import layouts, profile
 from .fetch_robot import ROBOT
@@ -39,12 +41,7 @@ def observation(
 
     if rgb_images is None:
         rgb_images = camera_images(env.unwrapped.scene, rgb_transform)
-    images = {}
-    for name, rgb in rgb_images.items():
-        image = Image.fromarray(rgb).resize((224, 168), Image.Resampling.BILINEAR)
-        padded = Image.new("RGB", (224, 224))
-        padded.paste(image, (0, 28))
-        images[name] = np.asarray(padded)
+    images = {name: policy_image(Image.fromarray(rgb), (224, 168)) for name, rgb in rgb_images.items()}
     q = env.unwrapped.scene["robot"].data.joint_pos.torch[0, ids].cpu().numpy()
     return {"state": to_policy(q), "image": images, "prompt": PROMPT}
 

@@ -11,6 +11,17 @@ from PIL import Image
 import pytest
 
 from examples.g1_storecups_arena import evaluate
+from scripts.g1_storecups.prepare import policy_image
+
+
+@pytest.mark.parametrize("size", [(224, 168), (111, 224)])
+def test_policy_image_centers_bilinear_rgb_on_black(size: tuple[int, int]) -> None:
+    image = Image.fromarray(np.random.default_rng(42).integers(0, 256, (48, 64, 3), dtype=np.uint8))
+    width, height = size
+    x, y = (224 - width) // 2, (224 - height) // 2
+    expected = np.zeros((224, 224, 3), dtype=np.uint8)
+    expected[y : y + height, x : x + width] = image.resize(size, Image.Resampling.BILINEAR)
+    np.testing.assert_array_equal(policy_image(image, size), expected)
 
 
 @pytest.mark.parametrize("record", [True, False])

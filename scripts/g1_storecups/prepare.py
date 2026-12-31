@@ -8,9 +8,12 @@ import os
 import tempfile
 from collections import OrderedDict
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
+
+if TYPE_CHECKING:
+    from PIL import Image
 
 CAMERAS = {
     "base_0_rgb": "observation.images.head_stereo_left",
@@ -189,6 +192,16 @@ def prepare(source: Path, output: Path, seed: int, val_episodes: int) -> dict:
     return manifest
 
 
+def policy_image(image: "Image.Image", size: tuple[int, int]) -> np.ndarray:
+    """Resize a camera frame and center it on the policy's 224 × 224 RGB canvas."""
+    from PIL import Image
+
+    resized = image.resize(size, Image.Resampling.BILINEAR)
+    padded = Image.new("RGB", (224, 224))
+    padded.paste(resized, ((224 - resized.width) // 2, (224 - resized.height) // 2))
+    return np.asarray(padded)
+
+
 class StoreCupsDataset:
     """Map-style StoreCups samples with independently seekable per-worker video handles."""
 
@@ -225,7 +238,6 @@ class StoreCupsDataset:
 
     def _frame(self, relative_path: str, frame_index: int) -> np.ndarray:
         import av
-        from PIL import Image
 
         video = self._videos.get(relative_path)
         if video is None:
@@ -245,10 +257,7 @@ class StoreCupsDataset:
                 break
             image = frame.to_image()
             scale = 224 / max(image.size)
-            image = image.resize((int(image.width * scale), int(image.height * scale)), Image.Resampling.BILINEAR)
-            padded = Image.new("RGB", (224, 224))
-            padded.paste(image, ((224 - image.width) // 2, (224 - image.height) // 2))
-            return np.asarray(padded)
+            return policy_image(image, (int(image.width * scale), int(image.height * scale)))
         raise ValueError(f"missing exact video frame {frame_index} in {relative_path}")
 
     def __getitem__(self, index: int) -> dict:
